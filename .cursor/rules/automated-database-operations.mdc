@@ -1,0 +1,226 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+## Automated Database Operations (MANDATORY)
+
+### IMPORTANT: Always Use Automated Scripts
+**For all database operations, create comprehensive automated Node.js scripts instead of manual SQL blocks. This prevents errors, saves time, and ensures consistency.**
+
+### Template for Database Operation Requests
+
+When requesting database operations, use this template:
+
+> "Create a comprehensive automated Node.js script that:
+> 1. Discovers all relevant tables and constraints automatically
+> 2. Handles all edge cases and conflicts
+> 3. Provides detailed logging of all operations
+> 4. Verifies results automatically
+> 5. Can be run multiple times safely (idempotent)
+> 
+> Do NOT provide manual SQL blocks unless absolutely necessary."
+
+### Automated Script Requirements
+
+#### 1. Schema Discovery
+```javascript
+// Auto-discover all relevant tables and columns
+async function discoverSchema() {
+  const { data: tables } = await supabase
+    .from('information_schema.columns')
+    .select('table_name, column_name')
+    .eq('table_schema', 'public')
+    .ilike('column_name', '%contact_id%');
+  
+  return tables;
+}
+```
+
+#### 2. Comprehensive Error Handling
+```javascript
+// Handle all possible scenarios
+async function handleOperation() {
+  try {
+    // Discover schema first
+    const schema = await discoverSchema();
+    
+    // Handle all variations of column names
+    const contactColumns = ['contact_id', 'recipient_contact_id', 'client_contact_id', 'emergency_contact_id'];
+    
+    // Process with detailed logging
+    for (const table of schema) {
+      console.log(`🔍 Processing ${table.table_name}...`);
+      await processTable(table, contactColumns);
+    }
+    
+    // Verify results
+    const verification = await verifyResults();
+    if (!verification.success) {
+      throw new Error(`Verification failed: ${verification.reason}`);
+    }
+    
+    return { success: true };
+  } catch (error) {
+    console.error(`❌ Operation failed: ${error.message}`);
+    return { success: false, error };
+  }
+}
+```
+
+#### 3. Detailed Logging
+```javascript
+// Provide comprehensive operation feedback
+console.log(`📊 Found ${references.length} references in ${tableName}`);
+console.log(`✅ Updated ${updatedCount} records`);
+console.log(`❌ Failed to update: ${error.message}`);
+console.log(`🎯 Verification: ${verification.status}`);
+```
+
+#### 4. Idempotent Operations
+```javascript
+// Safe to run multiple times
+async function idempotentOperation() {
+  // Check if operation already completed
+  const existing = await checkExisting();
+  if (existing) {
+    console.log('✅ Operation already completed, skipping');
+    return;
+  }
+  
+  // Perform operation with conflict handling
+  await performOperation();
+  
+  // Mark as completed
+  await markCompleted();
+}
+```
+
+### What I'll Do Differently
+
+1. **Always start with automated scripts** unless there's a specific reason not to
+2. **Auto-discover schema** instead of assuming table structures
+3. **Handle all variations** of column names and constraints
+4. **Provide comprehensive error handling and logging**
+5. **Include verification steps** in every script
+6. **Make scripts idempotent** so they can be run multiple times safely
+
+### Best Practices for Automated Scripts
+
+#### 1. Schema Discovery First
+```javascript
+// Never assume table structure
+const schema = await discoverDatabaseSchema();
+const constraints = await discoverConstraints();
+const foreignKeys = await discoverForeignKeys();
+```
+
+#### 2. Handle All Edge Cases
+```javascript
+// Don't just handle contact_id, handle ALL variations
+const contactColumns = ['contact_id', 'recipient_contact_id', 'client_contact_id', 'emergency_contact_id'];
+
+// Handle conflicts intelligently
+if (hasConflict) {
+  await resolveConflict(winner, loser);
+}
+```
+
+#### 3. Comprehensive Logging
+```javascript
+console.log(`🔧 Starting operation: ${operationName}`);
+console.log(`📋 Found ${totalItems} items to process`);
+console.log(`✅ Successfully processed: ${successCount}/${totalItems}`);
+console.log(`❌ Failed items: ${failedItems.length}`);
+console.log(`🎯 Final verification: ${verification.status}`);
+```
+
+#### 4. Verification and Rollback
+```javascript
+// Always verify after operations
+const verification = await verifyOperation();
+if (!verification.success) {
+  console.log(`❌ Verification failed: ${verification.reason}`);
+  await rollbackOperation();
+  return false;
+}
+
+console.log('✅ Operation completed successfully');
+```
+
+### When Manual SQL is Acceptable
+
+Manual SQL blocks are only acceptable when:
+1. **Permission issues** prevent automated scripts
+2. **One-time emergency fixes** that cannot wait for script development
+3. **Schema exploration** to understand table structure
+4. **Verification queries** to check results
+
+### Example Automated Script Template
+
+```javascript
+const { createClient } = require('@supabase/supabase-js');
+
+async function comprehensiveDatabaseOperation() {
+  console.log('🚀 Starting comprehensive database operation...');
+  
+  try {
+    // 1. Discover schema
+    const schema = await discoverSchema();
+    console.log(`📋 Discovered ${schema.length} relevant tables`);
+    
+    // 2. Find all items to process
+    const items = await findItemsToProcess();
+    console.log(`📊 Found ${items.length} items to process`);
+    
+    // 3. Process each item with all edge cases
+    let successCount = 0;
+    let failureCount = 0;
+    
+    for (const item of items) {
+      try {
+        await processItem(item, schema);
+        successCount++;
+        console.log(`✅ Processed item ${successCount}/${items.length}`);
+      } catch (error) {
+        failureCount++;
+        console.log(`❌ Failed to process item: ${error.message}`);
+      }
+    }
+    
+    // 4. Verify results
+    const verification = await verifyResults();
+    if (!verification.success) {
+      throw new Error(`Verification failed: ${verification.reason}`);
+    }
+    
+    console.log(`🎉 Operation completed successfully!`);
+    console.log(`📊 Summary: ${successCount} successful, ${failureCount} failed`);
+    
+    return { success: true, successCount, failureCount };
+    
+  } catch (error) {
+    console.error(`❌ Operation failed: ${error.message}`);
+    return { success: false, error };
+  }
+}
+```
+
+### Insert Notification/Payment Providers
+
+```sql
+INSERT INTO providers (provider_name, provider_type)
+VALUES
+  ('SendGrid', 'notification'),
+  ('Twilio', 'notification'),
+  ('Stripe', 'payment'),
+  ('PayPal', 'payment');
+```
+
+
+
+
+
+
+
+

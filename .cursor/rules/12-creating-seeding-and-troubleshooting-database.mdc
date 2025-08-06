@@ -1,0 +1,1619 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# 12. Creating, Seeding, and Troubleshooting the Database (Intakely Legal CRM)
+
+## Table of Contents
+- [Practical Data Seeding & Troubleshooting Checklist](mdc:#practical-data-seeding--troubleshooting-checklist)
+- [Database Naming & Schema Standards](mdc:#database-naming--schema-standards)
+- [Schema Validation & Implementation Rules](mdc:#schema-validation--implementation-rules)
+- [Supabase CLI Tool for Direct Database Operations](mdc:#supabase-cli-tool-for-direct-database-operations)
+- [Connection Troubleshooting Patterns](mdc:#connection-troubleshooting-patterns)
+- [CRUD Operations Best Practices](mdc:#crud-operations-best-practices)
+- @Current Database Schema (- See .cursor/rules/13-current-database-schema-definitions.mdc)
+
+---
+
+## Practical Data Seeding & Troubleshooting Checklist
+
+### 1. Always Check the Actual Table Schema
+- Use `information_schema.columns` or migration files to confirm column names and allowed values.
+- Pay special attention to case sensitivity and check constraints (especially for enums like `address_type`).
+
+### 2. Seed in Dependency Order
+- **law_firm_profiles** → **law_firm_branches** → **law_firm_departments** → **addresses** → **law_firm_staff_profiles**.
+- Never seed a child table before its parent records exist.
+
+### 3. Address Seeding for Branches
+- Use only allowed `address_type` values (case-sensitive):
+  - `'Work'` (for physical), `'Mailing'`, `'Billing'`, etc.
+- For each branch, insert one address per type you need, using:
+  - `entity_type = 'branch'`
+  - `entity_id = <branch_id>`
+  - `address_type = 'Work'`, `'Mailing'`, `'Billing'`, etc.
+
+### 4. Verification Queries
+- To check if seeding worked, always run a `LEFT JOIN` from branches to addresses and count or list address types per branch.
+- Example:
+  ```sql
+  SELECT
+    b.branch_name,
+    MAX(CASE WHEN a.address_type = 'Work' THEN a.address_line1 END) AS physical_address,
+    MAX(CASE WHEN a.address_type = 'Mailing' THEN a.address_line1 END) AS mailing_address,
+    MAX(CASE WHEN a.address_type = 'Billing' THEN a.address_line1 END) AS billing_address
+  FROM law_firm_branches b
+  LEFT JOIN addresses a
+    ON a.entity_id = b.law_firm_branch_id
+    AND a.entity_type = 'branch'
+  GROUP BY b.branch_name
+  ORDER BY b.branch_name;
+  ```
+
+### 5. Common Error Fixes
+- **Check constraint violation:**
+  - Double-check allowed values and case for enum/check fields.
+- **Unique/exclusion constraint violation:**
+  - Make sure you're not inserting duplicate values for unique columns.
+- **Foreign key violation:**
+  - Ensure referenced parent records exist before inserting children.
+
+### 6. General Principles
+- **Keep it simple:** Only insert columns that exist in your schema.
+- **Don't guess:** Always check the schema before writing or running SQL.
+- **Verify after every step:** Use SELECT queries to confirm what's in the DB.
+- **If stuck,** check:
+  - Table structure
+  - Allowed values
+  - Dependency order
+  - Existing data
+
+### 4. One Table, One Migration File (MANDATORY)
+- **Create and migrate one table at a time, with a dedicated migration file for each.**
+- This ensures each migration is atomic, easy to troubleshoot, and reversible.
+- If a migration fails, only one table is affected, making it simple to fix and re-run.
+- Never bundle multiple table creations in a single migration file.
+- This is especially critical in regulated or complex environments (e.g., legal, healthcare, finance).
+
+---
+
+## Database Naming & Schema Standards
+
+- Use **snake_case** for all table and column names.
+- Table names are always **plural** and context-prefixed (e.g., `law_firm_profiles`).
+- **Primary key**: `{singular_table_name}_id` (UUID).
+- **Foreign key**: must match referenced PK name.
+- **Timestamps**: `created_at`, `updated_at` (TIMESTAMPTZ, always timezone-aware).
+- **Audit fields**: `created_by`, `modified_by` (UUID, references user_profiles).
+- **Status fields**: `is_active` (BOOLEAN), `status` (VARCHAR for complex states).
+- **Index naming**: `idx_{table}_{column(s)}`.
+- **Unique constraints**: `unq_{table}_{column(s)}`.
+- Use **CHECK constraints** for enums and business logic (e.g., allowed values for `address_type`, `priority_level`).
+- Document all dependencies and constraints in comments.
+- All new tables must include standard **AI, audit, and compliance fields** (see schema standards).
+- Add mandatory indexes for performance (e.g., on `law_firm_id`, `created_at`).
+- Data type enforcement: UUIDs for IDs, TIMESTAMPTZ for timestamps, JSONB for structured data.
+- Business logic constraints: e.g., `law_firm_id` cannot be NULL, `priority_level` between 1 and 5.
+- AI workflow constraints: e.g., `ai_review_status` only valid when `ai_suggested = TRUE`.
+- Compliance: enforce confidentiality, retention, and audit requirements.
+
+---
+
+## Schema Validation & Implementation Rules
+
+- **Schema Validation First**: Always validate database schema before implementing features.
+- **Foreign Key Verification**: Ensure all relational tables have proper foreign key columns.
+- **Column Existence Check**: Verify all required columns exist in target tables.
+- **Data Type Consistency**: Confirm data types match between schema definitions and actual tables.
+- **Read Error Messages Carefully**: Schema cache errors often indicate missing columns or mismatches.
+- **Check Table Structure**: Use SQL to describe table structure before coding or seeding.
+- **Validate Relationships**: Ensure foreign key relationships exist in the database.
+- **Avoid Bypass Solutions**: Never implement workarounds for fundamental schema issues—fix the schema instead.
+- **All contact relational tables MUST have `contact_id` UUID foreign key**.
+- **Validate address relationship mapping** (e.g., branch addresses must use correct `entity_type` and `entity_id`).
+- **Ensure proper timestamp handling** (`created_at`, `updated_at`).
+- **Test with actual database operations, not mock data**.
+- **Clean up bypass code once proper schema fixes are applied**.
+
+---
+
+**If you ever get stuck or things get overcomplicated, come back to this checklist.**
+It will help you quickly debug, seed, and verify your data without going in circles.
+
+---
+
+## Supabase CLI Tool for Direct Database Operations
+
+### Overview
+When direct psql connection fails due to DNS/IPv6 issues, use the Node.js-based Supabase CLI tool for reliable database operations.
+
+### CLI Tool Location
+- **File:** `db-cli.cjs` (CommonJS format for ES module projects)
+- **Dependencies:** `@supabase/supabase-js`
+
+### Connection Configuration
+```javascript
+const supabaseUrl = 'https://ltahtujfhefliziznlrl.supabase.co';
+const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx0YWh0dWpmaGVmbGl6aXpubHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDgyMjIwMjQsImV4cCI6MjA2Mzc5ODAyNH0.MEo2FgvRkRTT4SoCcf6iFKoAcPVfof-CZgREQZduALg';
+```
+
+### Available Commands
+```bash
+# Test connection
+node db-cli.cjs test
+
+# List all tables
+node db-cli.cjs tables
+
+# Describe table structure
+node db-cli.cjs describe <table_name>
+
+# Count records in table
+node db-cli.cjs count <table_name>
+
+# Query practice areas
+node db-cli.cjs practice-areas
+
+# Interactive mode (runs all basic commands)
+node db-cli.cjs interactive
+```
+
+### CRUD Operations
+```bash
+# CREATE - Add new record
+node db-cli.cjs create <table> '{"column":"value"}'
+
+# READ - Get records (all or filtered)
+node db-cli.cjs read <table>
+node db-cli.cjs read <table> '{"column":"value"}'
+
+# UPDATE - Update records
+node db-cli.cjs update <table> '{"matchColumn":"matchValue"}' '{"updateColumn":"newValue"}'
+
+# DELETE - Delete records
+node db-cli.cjs delete <table> '{"column":"value"}'
+```
+
+### Usage Examples
+```bash
+# Test connection
+node db-cli.cjs test
+
+# Check mock_data table
+node db-cli.cjs describe mock_data
+node db-cli.cjs read mock_data
+
+# Create test record
+node db-cli.cjs create mock_data '{"type":"test","data":"test data"}'
+
+# Update record
+node db-cli.cjs update mock_data '{"type":"test"}' '{"data":"updated data"}'
+
+# Delete test records
+node db-cli.cjs delete mock_data '{"type":"test"}'
+```
+
+### CLI Reliability Standards (99.99% Target)
+
+#### 1. Enhanced CLI Features (v2.0)
+The CLI has been significantly improved with:
+- **Arbitrary SQL execution** via `sql` command
+- **Comprehensive health checks** via `health-check` command
+- **Enhanced error handling** with troubleshooting tips
+- **Better data verification** with sample data display
+- **Improved table listing** with actual record counts
+
+#### 2. New Commands Available
+```bash
+# Execute arbitrary SQL (requires RPC function)
+node db-cli.cjs sql "SELECT COUNT(*) FROM calendar_accounts"
+
+# Comprehensive health check
+node db-cli.cjs health-check
+
+# Enhanced table listing with counts
+node db-cli.cjs tables
+
+# Find duplicate emails
+node db-cli.cjs find-duplicates
+```
+
+#### 3. CLI Reliability Issues & Solutions
+
+**Issue: CLI shows 0 records when table has data**
+- **Cause:** Row Level Security (RLS) policies blocking access
+- **Solution:** 
+  - Check RLS policies in Supabase dashboard
+  - Verify user has proper permissions
+  - Use dashboard SQL editor to confirm data exists
+  - Contact database administrator for RLS policy review
+
+**Issue: SQL command fails with "function does not exist"**
+- **Cause:** `exec_sql` RPC function not available
+- **Solution:**
+  - Use table-specific commands instead
+  - Use Supabase dashboard SQL editor for complex queries
+  - Request RPC function creation from database administrator
+
+**Issue: PowerShell errors with long commands**
+- **Cause:** PowerShell PSReadLine module issues
+- **Solution:**
+  - Use shorter commands
+  - Create dedicated .cjs scripts for complex operations
+  - Use Command Prompt instead of PowerShell
+  - Break complex operations into smaller steps
+
+#### 4. CLI Testing & Verification Protocol
+
+**Before trusting CLI output:**
+1. **Cross-reference with dashboard:** Always verify CLI results in Supabase dashboard
+2. **Test with known data:** Use tables with confirmed data for testing
+3. **Check permissions:** Verify RLS policies and user permissions
+4. **Use health check:** Run `health-check` command to verify CLI functionality
+
+**When CLI shows unexpected results:**
+1. **Check dashboard first:** Verify actual data in Supabase dashboard
+2. **Test with simple queries:** Use basic `count` command on known tables
+3. **Review error messages:** Look for permission or RLS policy errors
+4. **Contact administrator:** If issues persist, contact database administrator
+
+#### 5. CLI Troubleshooting Checklist
+
+**Connection Issues:**
+- [ ] Verify Supabase URL and anon key
+- [ ] Check network connectivity
+- [ ] Test with `test` command
+- [ ] Review error messages for specific issues
+
+**Data Access Issues:**
+- [ ] Check RLS policies in dashboard
+- [ ] Verify table exists and is accessible
+- [ ] Test with dashboard SQL editor
+- [ ] Review user permissions
+
+**Command Issues:**
+- [ ] Use correct command syntax
+- [ ] Check JSON formatting for CRUD operations
+- [ ] Use single quotes in PowerShell
+- [ ] Break complex operations into smaller steps
+
+### Best Practices
+- Always test connection before operations
+- Use descriptive table and column names
+- Validate data before insertion
+- Clean up test data after operations
+- Use transactions for complex operations
+
+### CLI Reliability & Verification Checklist
+- Always verify CLI output against the Supabase dashboard, especially for record counts and table reads.
+- If CLI reports a table as empty but dashboard shows data, treat CLI output as suspect and troubleshoot immediately.
+- Use the new `health-check` command (`node db-cli.cjs health-check`) to verify visibility and record counts for all tables after any schema or permission change.
+- If any discrepancy is found, run a direct SQL query using the dashboard or `run-sql` command to confirm the true state.
+- Update CLI scripts if any table is not visible or counts are incorrect.
+- Document any CLI issues and resolution steps in the project log.
+
+### CLI Troubleshooting Steps
+1. Check for permission or role issues if a table is not visible.
+2. Ensure the CLI is using the correct Supabase URL and anon key.
+3. Review error messages for clues about missing permissions or schema changes.
+4. Always cross-check with the dashboard before acting on CLI output.
+5. After any CLI update, run `health-check` and document results.
+
+---
+
+## Successful CLI Table Creation Process
+
+### IMPORTANT: Table Creation IS Possible via CLI
+**Contrary to previous assumptions, table creation IS possible and has been successfully implemented using the Supabase CLI with proper migration files.**
+
+### Proven Table Creation Workflow
+
+#### 1. Prerequisites
+- **Supabase CLI installed:** `npm install -g @supabase/cli` or `npx supabase`
+- **Valid access token:** `sbp_` token from Supabase Dashboard → Account → Access Tokens
+- **Database password:** Reset in Supabase Dashboard → Settings → Database
+- **Project linked:** `npx supabase link --project-ref <project-ref>`
+
+#### 2. Create Migration File
+```bash
+# Generate new migration file
+npx supabase migration new create_test_table
+```
+This creates: `supabase/migrations/20250618225311_create_test_table.sql`
+
+#### 3. Add SQL Content to Migration
+```sql
+-- Migration: Create Test Table
+-- Description: Simple test table for demonstration
+-- Author: Development Team
+-- Date: 2025-06-19
+
+-- Create a simple test table
+CREATE TABLE IF NOT EXISTS public.test_table (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL,
+    description TEXT,
+    is_active BOOLEAN DEFAULT true,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Create indexes for better performance
+CREATE INDEX IF NOT EXISTS idx_test_table_name ON public.test_table USING btree (name);
+CREATE INDEX IF NOT EXISTS idx_test_table_is_active ON public.test_table USING btree (is_active);
+CREATE INDEX IF NOT EXISTS idx_test_table_created_at ON public.test_table USING btree (created_at);
+
+-- Create trigger for updated_at column
+DROP TRIGGER IF EXISTS trg_update_test_table_updated_at ON public.test_table;
+CREATE TRIGGER trg_update_test_table_updated_at
+    BEFORE UPDATE ON public.test_table
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- Insert some test data
+INSERT INTO public.test_table (name, description) VALUES
+    ('Test Item 1', 'This is the first test item'),
+    ('Test Item 2', 'This is the second test item'),
+    ('Test Item 3', 'This is the third test item')
+ON CONFLICT (id) DO NOTHING;
+```
+
+#### 4. Push Migration to Remote Database
+```bash
+# Set environment variables
+$env:SUPABASE_DB_PASSWORD="Supabase@Intakely@786"
+$env:SUPABASE_ACCESS_TOKEN="sbp_18c0e8bb02c69f333175a3f87ee8a2e4bf427ad3"
+
+# Push migration
+npx supabase db push
+```
+
+#### 5. Verification
+- **CLI verification:** `npx supabase db diff` to see applied migrations
+- **Dashboard verification:** Check Supabase Dashboard → Table Editor
+- **Data verification:** Query the new table to confirm data insertion
+
+### Key Success Factors
+
+#### 1. Idempotent Migration Design
+```sql
+-- ✅ Good: Safe to run multiple times
+CREATE TABLE IF NOT EXISTS public.test_table (...);
+CREATE INDEX IF NOT EXISTS idx_test_table_name ON public.test_table (...);
+DROP TRIGGER IF EXISTS trg_update_test_table_updated_at ON public.test_table;
+INSERT INTO public.test_table (...) ON CONFLICT (id) DO NOTHING;
+
+-- ❌ Bad: Will fail on second run
+CREATE TABLE public.test_table (...);
+CREATE INDEX idx_test_table_name ON public.test_table (...);
+INSERT INTO public.test_table (...);
+```
+
+#### 2. Proper Error Handling
+- **Remove problematic indexes:** If column doesn't exist, remove the index creation
+- **Handle existing policies:** `DROP POLICY IF EXISTS` before `CREATE POLICY`
+- **Handle existing triggers:** `DROP TRIGGER IF EXISTS` before `CREATE TRIGGER`
+
+#### 3. Migration Order Management
+- **Foundation tables first:** Create dependencies before dependent tables
+- **Proper file naming:** Use timestamps to ensure correct execution order
+- **Dependency resolution:** Fix foreign key and constraint issues before proceeding
+
+### Common Issues and Solutions
+
+#### Issue 1: Column Does Not Exist
+```
+ERROR: column "address_id" does not exist (SQLSTATE 42703)
+```
+**Solution:** Remove the problematic index or ensure the column exists first.
+
+#### Issue 2: Policy Already Exists
+```
+ERROR: policy "law_firm_branches_law_firm_access" for table "law_firm_branches" already exists
+```
+**Solution:** Add `DROP POLICY IF EXISTS` before `CREATE POLICY`.
+
+#### Issue 3: Trigger Already Exists
+```
+ERROR: trigger "trg_update_law_firm_branches_updated_at" for relation "law_firm_branches" already exists
+```
+**Solution:** Add `DROP TRIGGER IF EXISTS` before `CREATE TRIGGER`.
+
+### Data Safety Guarantee
+**IMPORTANT:** During the successful table creation process:
+- ✅ **No existing tables were deleted**
+- ✅ **No existing data was modified or removed**
+- ✅ **No existing columns were altered**
+- ✅ **Only new objects were created** (test_table, indexes, triggers)
+- ✅ **Only new test data was inserted** (3 test records)
+
+### Best Practices for CLI Table Creation
+
+#### 1. Always Use Idempotent Operations
+- `CREATE TABLE IF NOT EXISTS`
+- `CREATE INDEX IF NOT EXISTS`
+- `DROP TRIGGER IF EXISTS` before `CREATE TRIGGER`
+- `DROP POLICY IF EXISTS` before `CREATE POLICY`
+- `INSERT ... ON CONFLICT DO NOTHING`
+
+#### 2. Test Locally First
+```bash
+# Start local Supabase
+npx supabase start
+
+# Test migration locally
+npx supabase db reset
+
+# If successful, push to remote
+npx supabase db push
+```
+
+#### 3. Version Control Migrations
+- Commit migration files to git
+- Use descriptive migration names
+- Document migration purpose and dependencies
+- Never modify existing migration files (create new ones instead)
+
+#### 4. Backup Before Major Changes
+```bash
+# Create backup before major migrations
+npx supabase db dump --file backup_$(date +%Y%m%d_%H%M%S).sql
+```
+
+### Conclusion
+**Table creation via Supabase CLI is not only possible but has been successfully implemented.** The key is using proper migration files with idempotent operations and handling existing objects gracefully. This approach is more reliable and maintainable than manual SQL execution through the dashboard.
+
+---
+
+## Connection Troubleshooting Patterns
+
+### Common Connection Failures & Solutions
+
+#### 1. DNS Resolution Issues
+**Symptoms:**
+- `getaddrinfo ENOTFOUND` errors
+- Only IPv6 addresses available
+- Connection timeouts
+
+**Solutions:**
+- Use pooler connection: `aws-0-us-east-1.pooler.supabase.com:6543`
+- Use direct IP addresses: `44.208.221.186`, `52.45.94.125`, `44.216.29.125`
+- **BEST:** Use Node.js Supabase client (bypasses DNS issues entirely)
+
+#### 2. Authentication Failures
+**Symptoms:**
+- "Wrong password" errors
+- "Tenant or user not found" errors
+- SSL certificate issues
+
+**Solutions:**
+- Verify credentials in Supabase dashboard
+- Use correct username format: `postgres.ltahtujfhefliziznlrl`
+- **BEST:** Use anon key with Supabase client (no password needed)
+
+#### 3. PowerShell JSON Escaping Issues
+**Symptoms:**
+- `SyntaxError: Expected property name or '}' in JSON at position 1`
+- Malformed JSON strings
+
+**Solutions:**
+- Use single quotes: `'{"key":"value"}'`
+- Create dedicated .cjs scripts for complex operations
+- **BEST:** Use direct JavaScript objects in scripts
+
+### Connection Priority Order
+1. **Node.js Supabase Client** (most reliable)
+2. **Direct IP pooler connection** (if CLI needed)
+3. **Supabase CLI** (if available)
+4. **pgAdmin with pooler** (last resort)
+
+---
+
+## CRUD Operations Best Practices
+
+### 1. Always Test Connection First
+```bash
+node db-cli.cjs test
+```
+
+### 2. Verify Table Structure Before Operations
+```bash
+node db-cli.cjs describe <table_name>
+node db-cli.cjs read <table_name>
+```
+
+### 3. Use Idempotent Operations
+```javascript
+// ✅ Good: Safe to run multiple times
+INSERT INTO table (column) VALUES ('value')
+ON CONFLICT (unique_column) DO NOTHING;
+
+// ❌ Bad: Will fail on second run
+INSERT INTO table (column) VALUES ('value');
+```
+
+### 4. Batch Operations for Large Datasets
+```javascript
+// Process in batches of 100
+const batchSize = 100;
+const batches = this.createBatches(data, batchSize);
+
+for (const batch of batches) {
+  await this.processBatch(batch);
+  console.log(`Processed batch of ${batch.length} records`);
+}
+```
+
+### 5. Error Handling Patterns
+```javascript
+// Always handle both data and error
+const { data, error } = await supabase.from('table').select('*');
+
+if (error) {
+  console.error('Operation failed:', error);
+  return { success: false, error };
+}
+
+console.log('Operation successful:', data);
+return { success: true, data };
+```
+
+### 6. Data Validation Before Operations
+```javascript
+// Validate data structure before insertion
+function validateContactData(data) {
+  const required = ['first_name', 'last_name', 'email'];
+  const missing = required.filter(field => !data[field]);
+  
+  if (missing.length > 0) {
+    throw new Error(`Missing required fields: ${missing.join(', ')}`);
+  }
+  
+  return true;
+}
+```
+
+### CLI Reliability & Verification Checklist
+- Always verify CLI output against the Supabase dashboard, especially for record counts and table reads.
+- If CLI reports a table as empty but dashboard shows data, treat CLI output as suspect and troubleshoot immediately.
+- Use the new `health-check` command (`node db-cli.cjs health-check`) to verify visibility and record counts for all tables after any schema or permission change.
+- If any discrepancy is found, run a direct SQL query using the dashboard or `run-sql` command to confirm the true state.
+- Update CLI scripts if any table is not visible or counts are incorrect.
+- Document any CLI issues and resolution steps in the project log.
+
+### CLI Troubleshooting Steps
+1. Check for permission or role issues if a table is not visible.
+2. Ensure the CLI is using the correct Supabase URL and anon key.
+3. Review error messages for clues about missing permissions or schema changes.
+4. Always cross-check with the dashboard before acting on CLI output.
+5. After any CLI update, run `health-check` and document results.
+
+---
+
+Add to CRUD Operations Best Practices:
+- Always use the CLI `health-check` before and after major migrations or seeding to ensure all tables are accessible and counts are correct.
+- If CLI and dashboard disagree, trust the dashboard and investigate the CLI.
+
+---
+
+## Module Import & Environment Patterns
+
+### 1. ES Modules vs CommonJS
+```javascript
+// ✅ ES Modules (Preferred for .js files)
+import { createClient } from '@supabase/supabase-js';
+
+// ✅ CommonJS (Use .cjs extension)
+const { createClient } = require('@supabase/supabase-js');
+
+// ❌ Mixed (causes errors)
+const { createClient } = require('@supabase/supabase-js'); // in .js file
+```
+
+### 2. Environment Variable Setup
+```javascript
+// .env file
+SUPABASE_URL=https://ltahtujfhefliziznlrl.supabase.co
+SUPABASE_ANON_KEY=your-anon-key-here
+
+// Usage in code
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  throw new Error('Missing required environment variables');
+}
+```
+
+### 3. Connection Testing Patterns
+```javascript
+// Quick connection test
+async function testConnection() {
+  try {
+    const { data, error } = await supabase
+      .from('contact_basic_info')
+      .select('count(*)')
+      .single();
+    
+    if (error) throw error;
+    console.log('✅ Connection successful:', data);
+    return true;
+  } catch (error) {
+    console.error('❌ Connection failed:', error.message);
+    return false;
+  }
+}
+
+// Comprehensive health check
+async function healthCheck() {
+  const tests = [
+    { name: 'Basic Connection', test: () => supabase.from('contact_basic_info').select('count(*)') },
+    { name: 'Table Access', test: () => supabase.from('addresses').select('*').limit(1) },
+    { name: 'CRUD Operations', test: () => supabase.from('mock_data').insert({type:'test'}).select() }
+  ];
+  
+  for (const { name, test } of tests) {
+    try {
+      const { error } = await test();
+      if (error) throw error;
+      console.log(`✅ ${name}: Passed`);
+    } catch (error) {
+      console.error(`❌ ${name}: Failed - ${error.message}`);
+    }
+  }
+}
+```
+
+---
+
+## Security & Best Practices
+
+### 1. Credential Management
+```javascript
+// ✅ Good: Environment variables
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_ANON_KEY
+);
+
+// ❌ Bad: Hardcoded credentials
+const supabase = createClient(
+  'https://ltahtujfhefliziznlrl.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+);
+```
+
+### 2. Row Level Security (RLS)
+```sql
+-- Enable RLS on tables
+ALTER TABLE contact_basic_info ENABLE ROW LEVEL SECURITY;
+
+-- Create policies
+CREATE POLICY "Users can view own contacts"
+  ON contact_basic_info
+  FOR SELECT
+  USING (auth.uid() = created_by);
+```
+
+### 3. Connection Pooling
+```javascript
+// Use connection pooling for better performance
+const supabase = createClient(supabaseUrl, supabaseKey, {
+  db: {
+    pool: {
+      min: 2,
+      max: 10
+    }
+  }
+});
+```
+
+---
+
+## Troubleshooting Common Issues
+
+### 1. Module Import Errors
+```bash
+# Error: require is not defined in ES module scope
+# Solution: Use .cjs extension for CommonJS
+mv script.js script.cjs
+
+# Or use ES modules
+import { createClient } from '@supabase/supabase-js';
+```
+
+### 2. Connection Refused
+```bash
+# Check network connectivity
+ping ltahtujfhefliziznlrl.supabase.co
+
+# Verify IP allowlist in Supabase dashboard
+# Check firewall settings
+```
+
+### 3. Permission Denied
+```bash
+# Verify API key permissions
+# Check RLS policies
+# Ensure proper role assignment
+```
+
+### 4. Environment Variable Issues
+```javascript
+// Debug environment variables
+console.log('SUPABASE_URL:', process.env.SUPABASE_URL ? 'Set' : 'Missing');
+console.log('SUPABASE_ANON_KEY:', process.env.SUPABASE_ANON_KEY ? 'Set' : 'Missing');
+
+// Load .env file if needed
+require('dotenv').config();
+```
+
+---
+
+## Quick Reference Commands
+
+### Essential Database Operations
+```bash
+# Test everything
+node db-cli.cjs interactive
+
+# Check specific table
+node db-cli.cjs describe contact_basic_info
+node db-cli.cjs count contact_basic_info
+
+# CRUD operations
+node db-cli.cjs create mock_data '{"type":"test","data":"value"}'
+node db-cli.cjs read mock_data '{"type":"test"}'
+node db-cli.cjs update mock_data '{"type":"test"}' '{"data":"new_value"}'
+node db-cli.cjs delete mock_data '{"type":"test"}'
+```
+
+### Environment Setup
+```bash
+# Install dependencies
+npm install @supabase/supabase-js dotenv
+
+# Create .env file
+echo "SUPABASE_URL=https://ltahtujfhefliziznlrl.supabase.co" > .env
+echo "SUPABASE_ANON_KEY=your-key-here" >> .env
+
+# Test connection
+node db-cli.cjs test
+```
+
+### Troubleshooting Commands
+```bash
+# Health check
+node health-check.cjs
+
+# Schema validation
+node schema-validator.cjs
+
+# Performance test
+node performance-test.cjs
+```
+
+---
+
+## Version History
+- v2.1.0: Added module import patterns and environment variable best practices
+- v2.0.0: Added connection troubleshooting patterns and CRUD best practices
+- v1.1.0: Added Supabase CLI tool documentation
+- v1.0.0: Initial release
+
+---
+
+**Remember: Always try the simplest solution first, and document what works!**
+
+---
+
+
+# Database Seeding & Troubleshooting Standards
+
+## Table of Contents
+1. [Core Seeding Principles](mdc:#core-seeding-principles)
+2. [Migration Safety Standards](mdc:#migration-safety-standards)
+3. [Data Integrity Protection](mdc:#data-integrity-protection)
+4. [Troubleshooting Procedures](mdc:#troubleshooting-procedures)
+5. [Recovery & Rollback](mdc:#recovery--rollback)
+6. [Best Practices](mdc:#best-practices)
+7. [Common Pitfalls](mdc:#common-pitfalls)
+
+## Core Seeding Principles
+
+### 1. Non-Destructive Operations Only
+```sql
+-- ✅ Good: Idempotent insert with conflict handling
+INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id, level, sort_order)
+VALUES ('Administrative Law', NULL, 1, 1)
+ON CONFLICT (practice_area_hierarchy_name) DO NOTHING;
+
+-- ❌ Bad: Destructive operations that can cause data loss
+TRUNCATE TABLE practice_area_hierarchy;
+DELETE FROM practice_area_hierarchy;
+DROP TABLE practice_area_hierarchy;
+```
+
+### 2. Idempotent Design
+```sql
+-- ✅ Good: Safe to run multiple times
+INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id, level, sort_order)
+SELECT 'Administrative Law', NULL, 1, 1
+WHERE NOT EXISTS (
+    SELECT 1 FROM practice_area_hierarchy 
+    WHERE practice_area_hierarchy_name = 'Administrative Law'
+);
+
+-- ❌ Bad: Will fail on second run
+INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id, level, sort_order)
+VALUES ('Administrative Law', NULL, 1, 1);
+```
+
+### 3. Batch Processing Strategy
+```typescript
+// ✅ Good: Process data in manageable batches
+class SeedingManager {
+  async seedPracticeAreas(data: PracticeAreaData[]) {
+    const batchSize = 100;
+    const batches = this.createBatches(data, batchSize);
+    
+    for (const batch of batches) {
+      await this.processBatch(batch);
+      await this.validateBatch(batch);
+      console.log(`Processed batch of ${batch.length} records`);
+    }
+  }
+
+  private async processBatch(batch: PracticeAreaData[]) {
+    const values = batch.map(item => 
+      `('${item.name}', ${item.parentId || 'NULL'}, ${item.level}, ${item.sortOrder})`
+    ).join(',');
+    
+    const sql = `
+      INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id, level, sort_order)
+      VALUES ${values}
+      ON CONFLICT (practice_area_hierarchy_name) DO NOTHING
+    `;
+    
+    return this.executeQuery(sql);
+  }
+}
+```
+
+### 4. One Table, One Migration File (MANDATORY)
+- **Create and migrate one table at a time, with a dedicated migration file for each.**
+- This ensures each migration is atomic, easy to troubleshoot, and reversible.
+- If a migration fails, only one table is affected, making it simple to fix and re-run.
+- Never bundle multiple table creations in a single migration file.
+- This is especially critical in regulated or complex environments (e.g., legal, healthcare, finance).
+
+## Migration Safety Standards
+
+### 1. Migration File Structure
+```sql
+-- ✅ Good: Safe migration structure
+-- Migration: 050_practice_areas_a_c.sql
+-- Description: Seed practice areas A-C with idempotent inserts
+-- Author: Development Team
+-- Date: 2025-01-XX
+
+-- Ensure unique constraint exists
+DO $$ 
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.table_constraints 
+        WHERE constraint_name = 'practice_area_hierarchy_name_unique'
+    ) THEN
+        ALTER TABLE practice_area_hierarchy 
+        ADD CONSTRAINT practice_area_hierarchy_name_unique 
+        UNIQUE (practice_area_hierarchy_name);
+    END IF;
+END $$;
+
+-- Insert data with conflict handling
+INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id, level, sort_order)
+VALUES 
+    ('Administrative Law', NULL, 1, 1),
+    ('Admiralty Law', NULL, 1, 2),
+    ('Agency Law', NULL, 1, 3)
+ON CONFLICT (practice_area_hierarchy_name) DO NOTHING;
+
+-- Verify insertion
+SELECT COUNT(*) as inserted_count 
+FROM practice_area_hierarchy 
+WHERE practice_area_hierarchy_name IN ('Administrative Law', 'Admiralty Law', 'Agency Law');
+```
+
+### 2. Pre-Migration Validation
+```sql
+-- ✅ Good: Validate before migration
+-- Check table structure
+SELECT column_name, data_type, is_nullable, column_default
+FROM information_schema.columns 
+WHERE table_name = 'practice_area_hierarchy'
+ORDER BY ordinal_position;
+
+-- Check existing data
+SELECT COUNT(*) as current_count FROM practice_area_hierarchy;
+
+-- Check constraints
+SELECT constraint_name, constraint_type 
+FROM information_schema.table_constraints 
+WHERE table_name = 'practice_area_hierarchy';
+```
+
+### 3. Post-Migration Verification
+```sql
+-- ✅ Good: Verify after migration
+-- Check data integrity
+SELECT 
+    COUNT(*) as total_records,
+    COUNT(DISTINCT practice_area_hierarchy_name) as unique_names,
+    COUNT(*) - COUNT(DISTINCT practice_area_hierarchy_name) as duplicates
+FROM practice_area_hierarchy;
+
+-- Check hierarchy integrity
+SELECT 
+    level,
+    COUNT(*) as count_at_level,
+    COUNT(parent_id) as with_parent,
+    COUNT(*) - COUNT(parent_id) as root_nodes
+FROM practice_area_hierarchy 
+GROUP BY level 
+ORDER BY level;
+
+-- Check for orphaned records
+SELECT COUNT(*) as orphaned_records
+FROM practice_area_hierarchy pah
+LEFT JOIN practice_area_hierarchy parent ON pah.parent_id = parent.practice_area_hierarchy_id
+WHERE pah.parent_id IS NOT NULL AND parent.practice_area_hierarchy_id IS NULL;
+```
+
+## Data Integrity Protection
+
+### 1. Constraint Management
+```sql
+-- ✅ Good: Ensure proper constraints before seeding
+-- Add unique constraint if missing
+ALTER TABLE practice_area_hierarchy 
+ADD CONSTRAINT practice_area_hierarchy_name_unique 
+UNIQUE (practice_area_hierarchy_name);
+
+-- Add foreign key constraint for parent relationships
+ALTER TABLE practice_area_hierarchy 
+ADD CONSTRAINT fk_parent_id 
+FOREIGN KEY (parent_id) 
+REFERENCES practice_area_hierarchy(practice_area_hierarchy_id)
+ON DELETE CASCADE;
+
+-- Add check constraints for data validation
+ALTER TABLE practice_area_hierarchy 
+ADD CONSTRAINT chk_level_positive 
+CHECK (level > 0);
+
+ALTER TABLE practice_area_hierarchy 
+ADD CONSTRAINT chk_sort_order_positive 
+CHECK (sort_order > 0);
+```
+
+### 2. Transaction Safety
+```sql
+-- ✅ Good: Use transactions for atomicity
+BEGIN;
+
+-- Backup current state
+CREATE TEMP TABLE backup_practice_areas AS 
+SELECT * FROM practice_area_hierarchy;
+
+-- Perform seeding operations
+INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id, level, sort_order)
+VALUES ('Test Practice Area', NULL, 1, 9999)
+ON CONFLICT (practice_area_hierarchy_name) DO NOTHING;
+
+-- Verify operation
+SELECT COUNT(*) FROM practice_area_hierarchy WHERE practice_area_hierarchy_name = 'Test Practice Area';
+
+-- If verification fails, rollback
+-- ROLLBACK;
+
+-- If verification succeeds, commit
+COMMIT;
+```
+
+### 3. Data Validation Functions
+```sql
+-- ✅ Good: Create validation functions
+CREATE OR REPLACE FUNCTION validate_practice_area_hierarchy()
+RETURNS TABLE(issue_type TEXT, issue_description TEXT) AS $$
+BEGIN
+    -- Check for duplicates
+    RETURN QUERY
+    SELECT 'DUPLICATE'::TEXT, 
+           'Duplicate practice area name: ' || practice_area_hierarchy_name
+    FROM practice_area_hierarchy 
+    GROUP BY practice_area_hierarchy_name 
+    HAVING COUNT(*) > 1;
+    
+    -- Check for orphaned records
+    RETURN QUERY
+    SELECT 'ORPHANED'::TEXT, 
+           'Orphaned record: ' || practice_area_hierarchy_name
+    FROM practice_area_hierarchy pah
+    LEFT JOIN practice_area_hierarchy parent ON pah.parent_id = parent.practice_area_hierarchy_id
+    WHERE pah.parent_id IS NOT NULL AND parent.practice_area_hierarchy_id IS NULL;
+    
+    -- Check for invalid levels
+    RETURN QUERY
+    SELECT 'INVALID_LEVEL'::TEXT, 
+           'Invalid level for: ' || practice_area_hierarchy_name
+    FROM practice_area_hierarchy 
+    WHERE level <= 0;
+END;
+$$ LANGUAGE plpgsql;
+```
+
+## Troubleshooting Procedures
+
+### 1. Data Loss Investigation
+```sql
+-- ✅ Good: Systematic investigation of data loss
+-- Check migration history
+SELECT 
+    version,
+    applied_at,
+    checksum,
+    execution_time
+FROM schema_migrations 
+WHERE version LIKE '%practice_area%'
+ORDER BY applied_at DESC;
+
+-- Check for recent destructive operations
+SELECT 
+    query,
+    query_start,
+    duration
+FROM pg_stat_activity 
+WHERE query LIKE '%TRUNCATE%' 
+   OR query LIKE '%DELETE%' 
+   OR query LIKE '%DROP%'
+ORDER BY query_start DESC;
+
+-- Check table statistics
+SELECT 
+    schemaname,
+    tablename,
+    n_tup_ins as inserts,
+    n_tup_upd as updates,
+    n_tup_del as deletes,
+    last_vacuum,
+    last_autovacuum
+FROM pg_stat_user_tables 
+WHERE tablename = 'practice_area_hierarchy';
+```
+
+### 2. Recovery Procedures
+```sql
+-- ✅ Good: Safe recovery procedures
+-- Step 1: Create backup if not exists
+CREATE TABLE practice_area_hierarchy_backup AS 
+SELECT * FROM practice_area_hierarchy;
+
+-- Step 2: Identify missing data
+SELECT name FROM practice_area_master_list 
+WHERE name NOT IN (
+    SELECT practice_area_hierarchy_name FROM practice_area_hierarchy
+);
+
+-- Step 3: Restore missing data
+INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id, level, sort_order)
+SELECT name, parent_id, level, sort_order
+FROM practice_area_master_list 
+WHERE name NOT IN (
+    SELECT practice_area_hierarchy_name FROM practice_area_hierarchy
+);
+```
+
+### 3. Performance Monitoring
+```sql
+-- ✅ Good: Monitor seeding performance
+-- Track insertion performance
+SELECT 
+    COUNT(*) as total_records,
+    MAX(created_at) as last_insertion,
+    AVG(EXTRACT(EPOCH FROM (created_at - LAG(created_at) OVER (ORDER BY created_at)))) as avg_insertion_time
+FROM practice_area_hierarchy;
+
+-- Monitor table growth
+SELECT 
+    pg_size_pretty(pg_total_relation_size('practice_area_hierarchy')) as table_size,
+    pg_size_pretty(pg_relation_size('practice_area_hierarchy')) as data_size,
+    pg_size_pretty(pg_total_relation_size('practice_area_hierarchy') - pg_relation_size('practice_area_hierarchy')) as index_size;
+```
+
+## Recovery & Rollback
+
+### 1. Backup Strategies
+```sql
+-- ✅ Good: Automated backup before migrations
+-- Create timestamped backup
+CREATE TABLE practice_area_hierarchy_backup_$(date +%Y%m%d_%H%M%S) AS 
+SELECT * FROM practice_area_hierarchy;
+
+-- Create backup with indexes
+CREATE TABLE practice_area_hierarchy_backup AS 
+SELECT * FROM practice_area_hierarchy;
+
+-- Create indexes on backup
+CREATE INDEX idx_backup_name ON practice_area_hierarchy_backup(practice_area_hierarchy_name);
+CREATE INDEX idx_backup_parent ON practice_area_hierarchy_backup(parent_id);
+```
+
+### 2. Rollback Procedures
+```sql
+-- ✅ Good: Safe rollback procedures
+-- Step 1: Verify backup exists
+SELECT COUNT(*) FROM practice_area_hierarchy_backup;
+
+-- Step 2: Create temporary table for verification
+CREATE TABLE practice_area_hierarchy_temp AS 
+SELECT * FROM practice_area_hierarchy_backup;
+
+-- Step 3: Verify data integrity in backup
+SELECT COUNT(*) as backup_count FROM practice_area_hierarchy_backup;
+SELECT COUNT(DISTINCT practice_area_hierarchy_name) as unique_names FROM practice_area_hierarchy_backup;
+
+-- Step 4: Perform rollback
+BEGIN;
+    -- Truncate current table
+    TRUNCATE TABLE practice_area_hierarchy;
+    
+    -- Restore from backup
+    INSERT INTO practice_area_hierarchy 
+    SELECT * FROM practice_area_hierarchy_backup;
+    
+    -- Verify restoration
+    SELECT COUNT(*) as restored_count FROM practice_area_hierarchy;
+    
+COMMIT;
+```
+
+### 3. Incremental Recovery
+```sql
+-- ✅ Good: Incremental recovery for large datasets
+-- Recover in batches
+DO $$
+DECLARE
+    batch_size INTEGER := 100;
+    total_records INTEGER;
+    processed_records INTEGER := 0;
+BEGIN
+    -- Get total count
+    SELECT COUNT(*) INTO total_records FROM practice_area_hierarchy_backup;
+    
+    -- Process in batches
+    WHILE processed_records < total_records LOOP
+        INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id, level, sort_order)
+        SELECT practice_area_hierarchy_name, parent_id, level, sort_order
+        FROM practice_area_hierarchy_backup
+        ORDER BY practice_area_hierarchy_id
+        LIMIT batch_size OFFSET processed_records
+        ON CONFLICT (practice_area_hierarchy_name) DO NOTHING;
+        
+        processed_records := processed_records + batch_size;
+        RAISE NOTICE 'Processed % of % records', LEAST(processed_records, total_records), total_records;
+    END LOOP;
+END $$;
+```
+
+## Best Practices
+
+### 1. Migration Development
+- Always use idempotent operations
+- Include pre and post validation
+- Use transactions for atomicity
+- Create backups before major operations
+- Test migrations in development first
+- Document all changes and assumptions
+
+### 2. Data Seeding
+- Process data in manageable batches
+- Use conflict resolution strategies
+- Validate data before insertion
+- Monitor performance during seeding
+- Provide progress feedback
+- Handle errors gracefully
+
+### 3. Monitoring & Maintenance
+- Regular integrity checks
+- Performance monitoring
+- Automated backup procedures
+- Error logging and alerting
+- Regular cleanup of temporary data
+- Documentation of all procedures
+
+## Common Pitfalls
+
+### 1. Destructive Operations
+```sql
+-- ❌ Avoid these operations in production
+TRUNCATE TABLE practice_area_hierarchy;  -- Removes all data
+DELETE FROM practice_area_hierarchy;      -- Removes all data
+DROP TABLE practice_area_hierarchy;       -- Removes table entirely
+```
+
+### 2. Missing Constraints
+```sql
+-- ❌ Avoid seeding without proper constraints
+INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name)
+VALUES ('Duplicate Name'), ('Duplicate Name');  -- Creates duplicates
+```
+
+### 3. Large Transaction Blocks
+```sql
+-- ❌ Avoid large transactions that can timeout
+BEGIN;
+    -- Insert thousands of records in one transaction
+    INSERT INTO practice_area_hierarchy SELECT * FROM large_dataset;
+COMMIT;  -- May timeout or cause memory issues
+```
+
+### 4. Insufficient Validation
+```sql
+-- ❌ Avoid skipping validation
+INSERT INTO practice_area_hierarchy (practice_area_hierarchy_name, parent_id)
+VALUES ('Test', 999999);  -- May reference non-existent parent
+```
+
+## Version History
+- v1.0.0: Initial release with comprehensive seeding and troubleshooting standards
+
+## Standard Fields Inclusion Rule (MANDATORY)
+
+- Every new table must be reviewed against the standard fields template (see: IntakelyPro/migrations/standard_fields_template.sql).
+- All relevant compliance, AI, voice, retention, status, and audit fields must be included as appropriate for the table's business and compliance needs.
+- If a field from the template is intentionally omitted, add a comment in the migration file explaining why.
+- This ensures legal, regulatory, and AI workflow requirements are met and prevents accidental omission of critical fields.
+- Reference: IntakelyPro/migrations/standard_fields_template.sql for the latest field definitions.
+
+## Client-Related Tables: Presence Summary (as of 2024-06-19)
+
+| Category                | Table(s) Present?         | Table Name(s)                        |
+|-------------------------|--------------------------|---------------------------------------|
+| Contact Info            | ✅ Yes                   | contact_basic_info, contact_types     |
+| Address Info            | ✅ Yes                   | addresses                             |
+| Employment/Family       | ✅ Yes                   | contact_employment_details, contact_family_relationships |
+| Financial/Legal         | ✅ Yes                   | contact_financial_information, contact_legal_credentials |
+| Social/Communication    | ✅ Yes                   | contact_social_media, contact_communication_preferences |
+| Interactions/Notes      | ✅ Partial (no client_notes) | contact_interactions, lead_interactions, lead_notes |
+| Lead Management         | ✅ Yes                   | lead_core, lead_sources, lead_status, lead_pipeline, lead_pipeline_stages |
+| Client Master/Entity    | ❌ No                    | (missing: crm_client_entities)        |
+| Individual Client       | ❌ No                    | (missing: individual_client_profiles) |
+| Corporate Client        | ❌ No                    | (missing: corporate_client_profiles)  |
+| Client Statuses         | ❌ No                    | (missing: client_statuses)            |
+| Client Contracts/Retain.| ❌ No                    | (missing: client_contracts, client_retainer_accounts, client_trust_accounts) |
+| Intake Pipeline         | ❌ No                    | (missing: client_intake_pipeline)     |
+| Client Notes            | ❌ No                    | (missing: client_notes)               |
+| Client Relationships    | ❌ No                    | (missing: client_relationships)       |
+| Compliance/Consent      | ❌ No                    | (missing: client_consent_forms, client_conflict_checks) |
+
+> This table provides a quick reference for the current and missing client-related tables in the schema. Update after any major schema change.
+
+---
+
+## Standard Fields & Migration Policy for All New Business Tables (MANDATORY)
+
+**Every new business table (contact, law firm, practice area, AI, case, user, etc.) MUST include:**
+
+### 1. Standard Fields (see standard_fields_template.sql for full definitions)
+- law_firm_id UUID REFERENCES law_firm_profiles(law_firm_id)
+- ai_agent_id UUID REFERENCES ai_agents_profile(ai_agent_id)
+- ai_agent_voice_interaction_id UUID
+- ai_agent_voice_processing_status VARCHAR(20) DEFAULT 'pending'
+- ai_agent_voice_confidence_score DECIMAL(3,2)
+- ai_agent_voice_language_detected VARCHAR(10)
+- ai_agent_voice_instruction_summary TEXT
+- ai_agent_voice_response_type VARCHAR(20)
+- ai_agent_voice_response_reference UUID
+- ai_agent_processing_status VARCHAR(20) DEFAULT 'pending'
+- ai_agent_confidence_score DECIMAL(5,2)
+- ai_agent_processing_notes TEXT
+- ai_agent_suggested_changes JSONB
+- ai_agent_last_processed_at TIMESTAMPTZ
+- confidentiality_level VARCHAR(20) DEFAULT 'Standard'
+- retention_category VARCHAR(30) DEFAULT 'Standard'
+- retention_period INTERVAL
+- retention_basis VARCHAR(50)
+- retention_review_date DATE
+- legal_hold_status VARCHAR(20) DEFAULT 'none'
+- legal_hold_reason TEXT
+- legal_hold_placed_by UUID REFERENCES user_profiles(user_profile_id)
+- legal_hold_placed_at TIMESTAMPTZ
+- legal_hold_release_date DATE
+- data_classification VARCHAR(20) DEFAULT 'standard'
+- data_jurisdiction VARCHAR(50)
+- data_protection_level VARCHAR(20)
+- is_active BOOLEAN DEFAULT true
+- is_deleted BOOLEAN DEFAULT false
+- is_archived BOOLEAN DEFAULT false
+- archive_reason VARCHAR(100)
+- archive_date TIMESTAMPTZ
+- archive_review_date DATE
+- deleted_at TIMESTAMPTZ
+- deleted_by UUID REFERENCES user_profiles(user_profile_id)
+- deletion_reason TEXT
+- deletion_approval_required BOOLEAN DEFAULT true
+- deletion_approval_status VARCHAR(20) DEFAULT 'pending'
+- deletion_approval_by UUID REFERENCES user_profiles(user_profile_id)
+- deletion_approval_at TIMESTAMPTZ
+- created_by UUID REFERENCES user_profiles(user_profile_id)
+- modified_by UUID REFERENCES user_profiles(user_profile_id)
+- created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+- updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+
+### 2. Standard Constraints (MUST INCLUDE)
+- All CHECK constraints from standard_fields_template.sql (AI, voice, retention, status, etc.)
+
+### 3. Standard Indexes (MUST INCLUDE)
+- All indexes from standard_fields_template.sql (law_firm_id, ai_agent_id, status, retention, etc.)
+
+### 4. Standard Triggers (MUST INCLUDE)
+- set_timestamp_[table_name] BEFORE UPDATE ON [table_name] FOR EACH ROW EXECUTE FUNCTION trigger_set_timestamp();
+- Always use DROP TRIGGER IF EXISTS before creating to avoid duplicates.
+
+### 5. Standard RLS Policy (MUST INCLUDE)
+- Enable RLS: ALTER TABLE [table_name] ENABLE ROW LEVEL SECURITY;
+- Law firm access policy:
+  DROP POLICY IF EXISTS [table_name]_law_firm_access ON [table_name];
+  CREATE POLICY [table_name]_law_firm_access ON [table_name]
+    FOR ALL
+    USING (law_firm_id = (auth.jwt() ->> 'law_firm_id')::uuid);
+
+### 6. Migration/DDL Best Practices
+- Always use IF NOT EXISTS for columns, indexes, and constraints.
+- Always use DROP ... IF EXISTS before creating triggers or policies.
+- Document any intentional omission of a standard field in the migration file.
+- Use a helper function or template for all new table migrations to ensure consistency.
+- Never create a business table without these fields, constraints, indexes, triggers, and RLS.
+
+### 7. Reference
+- See .cursor/rules/standard_fields_template.sql for the canonical field and constraint definitions.
+- Update this section if the standard fields template changes.
+
+---
+
+## Automated Database Operations (MANDATORY)
+
+### IMPORTANT: Always Use Automated Scripts
+**For all database operations, create comprehensive automated Node.js scripts instead of manual SQL blocks. This prevents errors, saves time, and ensures consistency.**
+
+### Template for Database Operation Requests
+
+When requesting database operations, use this template:
+
+> "Create a comprehensive automated Node.js script that:
+> 1. Discovers all relevant tables and constraints automatically
+> 2. Handles all edge cases and conflicts
+> 3. Provides detailed logging of all operations
+> 4. Verifies results automatically
+> 5. Can be run multiple times safely (idempotent)
+> 
+> Do NOT provide manual SQL blocks unless absolutely necessary."
+
+### Automated Script Requirements
+
+#### 1. Schema Discovery
+```javascript
+// Auto-discover all relevant tables and columns
+async function discoverSchema() {
+  const { data: tables } = await supabase
+    .from('information_schema.columns')
+    .select('table_name, column_name')
+    .eq('table_schema', 'public')
+    .ilike('column_name', '%contact_id%');
+  
+  return tables;
+}
+```
+
+#### 2. Comprehensive Error Handling
+```javascript
+// Handle all possible scenarios
+async function handleOperation() {
+  try {
+    // Discover schema first
+    const schema = await discoverSchema();
+    
+    // Handle all variations of column names
+    const contactColumns = ['contact_id', 'recipient_contact_id', 'client_contact_id', 'emergency_contact_id'];
+    
+    // Process with detailed logging
+    for (const table of schema) {
+      console.log(`🔍 Processing ${table.table_name}...`);
+      await processTable(table, contactColumns);
+    }
+    
+    // Verify results
+    const verification = await verifyResults();
+    if (!verification.success) {
+      throw new Error(`Verification failed: ${verification.reason}`);
+    }
+    
+    return { success: true };
+  } catch (error) {
+    console.error(`❌ Operation failed: ${error.message}`);
+    return { success: false, error };
+  }
+}
+```
+
+#### 3. Detailed Logging
+```javascript
+// Provide comprehensive operation feedback
+console.log(`📊 Found ${references.length} references in ${tableName}`);
+console.log(`✅ Updated ${updatedCount} records`);
+console.log(`❌ Failed to update: ${error.message}`);
+console.log(`🎯 Verification: ${verification.status}`);
+```
+
+#### 4. Idempotent Operations
+```javascript
+// Safe to run multiple times
+async function idempotentOperation() {
+  // Check if operation already completed
+  const existing = await checkExisting();
+  if (existing) {
+    console.log('✅ Operation already completed, skipping');
+    return;
+  }
+  
+  // Perform operation with conflict handling
+  await performOperation();
+  
+  // Mark as completed
+  await markCompleted();
+}
+```
+
+### What I'll Do Differently
+
+1. **Always start with automated scripts** unless there's a specific reason not to
+2. **Auto-discover schema** instead of assuming table structures
+3. **Handle all variations** of column names and constraints
+4. **Provide comprehensive error handling and logging**
+5. **Include verification steps** in every script
+6. **Make scripts idempotent** so they can be run multiple times safely
+
+### Best Practices for Automated Scripts
+
+#### 1. Schema Discovery First
+```javascript
+// Never assume table structure
+const schema = await discoverDatabaseSchema();
+const constraints = await discoverConstraints();
+const foreignKeys = await discoverForeignKeys();
+```
+
+#### 2. Handle All Edge Cases
+```javascript
+// Don't just handle contact_id, handle ALL variations
+const contactColumns = ['contact_id', 'recipient_contact_id', 'client_contact_id', 'emergency_contact_id'];
+
+// Handle conflicts intelligently
+if (hasConflict) {
+  await resolveConflict(winner, loser);
+}
+```
+
+#### 3. Comprehensive Logging
+```javascript
+console.log(`🔧 Starting operation: ${operationName}`);
+console.log(`📋 Found ${totalItems} items to process`);
+console.log(`✅ Successfully processed: ${successCount}/${totalItems}`);
+console.log(`❌ Failed items: ${failedItems.length}`);
+console.log(`🎯 Final verification: ${verification.status}`);
+```
+
+#### 4. Verification and Rollback
+```javascript
+// Always verify after operations
+const verification = await verifyOperation();
+if (!verification.success) {
+  console.log(`❌ Verification failed: ${verification.reason}`);
+  await rollbackOperation();
+  return false;
+}
+
+console.log('✅ Operation completed successfully');
+```
+
+### When Manual SQL is Acceptable
+
+Manual SQL blocks are only acceptable when:
+1. **Permission issues** prevent automated scripts
+2. **One-time emergency fixes** that cannot wait for script development
+3. **Schema exploration** to understand table structure
+4. **Verification queries** to check results
+
+### Example Automated Script Template
+
+```javascript
+const { createClient } = require('@supabase/supabase-js');
+
+async function comprehensiveDatabaseOperation() {
+  console.log('🚀 Starting comprehensive database operation...');
+  
+  try {
+    // 1. Discover schema
+    const schema = await discoverSchema();
+    console.log(`📋 Discovered ${schema.length} relevant tables`);
+    
+    // 2. Find all items to process
+    const items = await findItemsToProcess();
+    console.log(`📊 Found ${items.length} items to process`);
+    
+    // 3. Process each item with all edge cases
+    let successCount = 0;
+    let failureCount = 0;
+    
+    for (const item of items) {
+      try {
+        await processItem(item, schema);
+        successCount++;
+        console.log(`✅ Processed item ${successCount}/${items.length}`);
+      } catch (error) {
+        failureCount++;
+        console.log(`❌ Failed to process item: ${error.message}`);
+      }
+    }
+    
+    // 4. Verify results
+    const verification = await verifyResults();
+    if (!verification.success) {
+      throw new Error(`Verification failed: ${verification.reason}`);
+    }
+    
+    console.log(`🎉 Operation completed successfully!`);
+    console.log(`📊 Summary: ${successCount} successful, ${failureCount} failed`);
+    
+    return { success: true, successCount, failureCount };
+    
+  } catch (error) {
+    console.error(`❌ Operation failed: ${error.message}`);
+    return { success: false, error };
+  }
+}
+```
+
+---
+
+## Version History
+- v2.1.0: Added module import patterns and environment variable best practices
+- v2.0.0: Added connection troubleshooting patterns and CRUD best practices
+- v1.1.0: Added Supabase CLI tool documentation
+- v1.0.0: Initial release
+
+---
+
+**Remember: Always try the simplest solution first, and document what works!**
+
+---
+
+
+
+
+
+
+
+</rewritten_file>
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,337 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# AI & Voice Integration Standards
+
+## Table of Contents
+1. [AI Workflow](#ai-workflow)
+2. [Voice Integration](#voice-integration)
+3. [Agent Collaboration](#agent-collaboration)
+4. [Database Integration](#database-integration)
+5. [Security & Privacy](#security--privacy)
+6. [Performance & Optimization](#performance--optimization)
+7. [Monitoring & Maintenance](#monitoring--maintenance)
+8. [Agentic Development Standards](#agentic-development-standards)
+
+[Previous sections remain unchanged until Agentic Development Standards...]
+
+## Agentic Development Standards
+
+### Core Principles
+```typescript
+// Core agentic principles implementation
+class AgentCore {
+  // 1. Autonomy: Agents should make independent decisions
+  async makeDecision(context: Context): Promise<Decision> {
+    const analysis = await this.analyzeContext(context);
+    const options = await this.generateOptions(analysis);
+    return this.selectBestOption(options);
+  }
+
+  // 2. Reactivity: Respond to environment changes
+  async handleEnvironmentChange(change: EnvironmentChange) {
+    const impact = await this.assessImpact(change);
+    if (impact.requiresAction) {
+      await this.adaptBehavior(impact);
+    }
+  }
+
+  // 3. Proactivity: Take initiative when appropriate
+  async monitorAndAct() {
+    const opportunities = await this.identifyOpportunities();
+    for (const opportunity of opportunities) {
+      if (await this.shouldTakeInitiative(opportunity)) {
+        await this.initiateAction(opportunity);
+      }
+    }
+  }
+}
+```
+
+### Orchestration Architecture
+```typescript
+// Master Orchestrator implementation
+class MasterOrchestrator {
+  private subAgents: Map<AgentType, Agent[]>;
+  private taskQueue: TaskQueue;
+  private resultCompiler: ResultCompiler;
+
+  async orchestrateTask(task: ComplexTask): Promise<TaskResult> {
+    // 1. Task Analysis & Decomposition
+    const subtasks = await this.decomposeTask(task);
+    const executionPlan = await this.createExecutionPlan(subtasks);
+
+    // 2. Agent Assignment
+    const assignments = await this.assignSubtasks(executionPlan);
+
+    // 3. Execution Management
+    const execution = await this.executeWithCoordination(assignments);
+
+    // 4. Result Compilation
+    return this.compileResults(execution.results);
+  }
+
+  private async decomposeTask(task: ComplexTask): Promise<Subtask[]> {
+    return this.taskAnalyzer.decompose(task, {
+      maxParallelTasks: 5,
+      dependencyAnalysis: true,
+      priorityAssignment: true
+    });
+  }
+
+  private async createExecutionPlan(subtasks: Subtask[]): Promise<ExecutionPlan> {
+    return {
+      parallel: subtasks.filter(task => !task.dependencies.length),
+      sequential: subtasks.filter(task => task.dependencies.length > 0),
+      dependencies: this.buildDependencyGraph(subtasks)
+    };
+  }
+
+  private async executeWithCoordination(assignments: AgentAssignment[]): Promise<ExecutionResult> {
+    // Setup communication channels
+    const channels = this.setupCommunicationChannels(assignments);
+
+    // Execute parallel tasks
+    const parallelResults = await Promise.all(
+      assignments.parallel.map(assignment =>
+        this.executeParallelTask(assignment, channels)
+      )
+    );
+
+    // Execute sequential tasks
+    const sequentialResults = await this.executeSequentialTasks(
+      assignments.sequential,
+      channels
+    );
+
+    return {
+      results: [...parallelResults, ...sequentialResults],
+      metadata: this.collectExecutionMetadata()
+    };
+  }
+}
+```
+
+### Voice-Enabled Agent Communication
+```typescript
+// Voice-enabled agent communication protocol
+class VoiceAgentCommunication {
+  private voiceProcessor: VoiceProcessor;
+  private contextManager: ContextManager;
+  private intentAnalyzer: IntentAnalyzer;
+
+  async processVoiceInteraction(interaction: VoiceInteraction): Promise<AgentResponse> {
+    // 1. Voice Processing
+    const processed = await this.voiceProcessor.process(interaction.audio, {
+      language: interaction.language,
+      context: this.contextManager.getCurrentContext()
+    });
+
+    // 2. Intent Analysis
+    const intent = await this.intentAnalyzer.analyze(processed.text);
+
+    // 3. Agent Selection
+    const targetAgent = await this.selectAppropriateAgent(intent);
+
+    // 4. Task Execution
+    const result = await targetAgent.executeTask(intent);
+
+    // 5. Response Generation
+    return this.generateVoiceResponse(result);
+  }
+
+  private async selectAppropriateAgent(intent: Intent): Promise<Agent> {
+    const agentScores = await Promise.all(
+      this.availableAgents.map(agent =>
+        agent.evaluateIntent(intent)
+      )
+    );
+
+    return this.availableAgents[
+      agentScores.indexOf(Math.max(...agentScores))
+    ];
+  }
+
+  private async generateVoiceResponse(result: TaskResult): Promise<VoiceResponse> {
+    const response = await this.responseGenerator.generate(result);
+    return this.voiceProcessor.synthesize(response);
+  }
+}
+```
+
+### Legal CRM Agent Specialization
+```typescript
+// Specialized legal CRM agent implementation
+class LegalCRMAgent extends BaseAgent {
+  // 1. Client Interaction Specialization
+  async handleClientInteraction(interaction: ClientInteraction): Promise<InteractionResult> {
+    const context = await this.buildClientContext(interaction);
+    const intent = await this.determineClientIntent(interaction);
+    
+    return this.processClientRequest(intent, context);
+  }
+
+  // 2. Legal Document Processing
+  async processLegalDocument(document: LegalDocument): Promise<DocumentAnalysis> {
+    const analysis = await this.analyzeLegalContent(document);
+    const entities = await this.extractLegalEntities(document);
+    const summary = await this.generateLegalSummary(analysis, entities);
+    
+    return {
+      analysis,
+      entities,
+      summary,
+      recommendations: await this.generateRecommendations(analysis)
+    };
+  }
+
+  // 3. Compliance Checking
+  async performComplianceCheck(context: LegalContext): Promise<ComplianceResult> {
+    const requirements = await this.getComplianceRequirements(context);
+    const analysis = await this.analyzeCompliance(context, requirements);
+    
+    return {
+      compliant: analysis.compliant,
+      issues: analysis.issues,
+      recommendations: analysis.recommendations
+    };
+  }
+}
+```
+
+### Inter-Agent Communication Protocol
+```typescript
+// Standard inter-agent communication protocol
+interface AgentMessage {
+  type: 'REQUEST' | 'RESPONSE' | 'UPDATE' | 'ERROR';
+  sender: AgentId;
+  recipient: AgentId;
+  content: any;
+  metadata: {
+    timestamp: Date;
+    priority: number;
+    correlationId: string;
+  };
+}
+
+class AgentCommunicationProtocol {
+  async sendMessage(message: AgentMessage): Promise<void> {
+    // 1. Message Validation
+    await this.validateMessage(message);
+
+    // 2. Priority Assignment
+    const prioritizedMessage = await this.assignPriority(message);
+
+    // 3. Routing
+    await this.routeMessage(prioritizedMessage);
+
+    // 4. Delivery Confirmation
+    await this.confirmDelivery(prioritizedMessage);
+  }
+
+  async establishCommunicationChannel(
+    agents: Agent[],
+    config: ChannelConfig
+  ): Promise<CommunicationChannel> {
+    return new CommunicationChannel(agents, {
+      ...config,
+      encryption: true,
+      compression: true,
+      qos: 'HIGH'
+    });
+  }
+}
+```
+
+### Rollback & Recovery
+```typescript
+// Rollback and recovery management
+class AgentRollbackManager {
+  async handleTaskFailure(
+    task: Task,
+    error: Error,
+    context: ExecutionContext
+  ): Promise<RollbackResult> {
+    // 1. Impact Analysis
+    const impact = await this.analyzeFailureImpact(task, error);
+
+    // 2. Rollback Strategy
+    const strategy = await this.determineRollbackStrategy(impact);
+
+    // 3. Execute Rollback
+    const rollbackResult = await this.executeRollback(strategy);
+
+    // 4. Notify Master Agent
+    await this.notifyMasterAgent({
+      task,
+      error,
+      impact,
+      rollbackResult
+    });
+
+    return rollbackResult;
+  }
+
+  private async executeRollback(
+    strategy: RollbackStrategy
+  ): Promise<RollbackResult> {
+    const steps = strategy.steps.reverse();
+    
+    for (const step of steps) {
+      try {
+        await this.executeRollbackStep(step);
+      } catch (error) {
+        await this.handleRollbackFailure(error, step);
+      }
+    }
+
+    return this.validateRollbackCompletion();
+  }
+}
+```
+
+### Best Practices
+
+#### 1. Agent Design Principles
+- Maintain single responsibility per agent
+- Implement clear communication protocols
+- Design for failure recovery
+- Enable autonomous decision-making
+- Support dynamic task adaptation
+
+#### 2. Voice Integration Guidelines
+- Implement robust error handling for voice processing
+- Maintain context across voice interactions
+- Support multiple languages and accents
+- Provide clear voice feedback mechanisms
+- Handle background noise and interruptions
+
+#### 3. Task Management
+- Break complex tasks into manageable subtasks
+- Implement clear dependency management
+- Support both parallel and sequential execution
+- Maintain task priority queues
+- Enable task progress monitoring
+
+#### 4. Error Handling
+- Implement comprehensive error recovery
+- Support graceful degradation
+- Maintain error logs and analytics
+- Provide clear error feedback
+- Enable manual intervention when needed
+
+#### 5. Performance Optimization
+- Implement caching strategies
+- Optimize resource utilization
+- Monitor agent performance metrics
+- Balance load across agents
+- Maintain response time standards
+
+## Version History
+- v3.0.0: Added comprehensive agentic development standards
+- v2.0.0: Added comprehensive AI patterns and mandatory database fields
+- v1.1.0: Added voice integration
+
+- v1.0.0: Initial release

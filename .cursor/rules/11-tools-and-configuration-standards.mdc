@@ -1,0 +1,531 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Tools & Configuration Standards
+
+## Table of Contents
+1. [Development Environment](#development-environment)
+2. [Build Tools](#build-tools)
+3. [Testing Tools](#testing-tools)
+4. [Code Quality Tools](#code-quality-tools)
+5. [AI Development Tools](#ai-development-tools)
+6. [Deployment Tools](#deployment-tools)
+
+## Development Environment
+
+### Node.js Configuration
+```json
+{
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "volta": {
+    "node": "18.17.0",
+    "npm": "9.6.7"
+  }
+}
+```
+
+### TypeScript Configuration
+```json
+// tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src"],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}
+```
+
+### VS Code Configuration
+```json
+// .vscode/settings.json
+{
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": true
+  },
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+  "[typescript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  }
+}
+
+// .vscode/extensions.json
+{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "bradlc.vscode-tailwindcss",
+    "cursor.cursor",
+    "github.copilot"
+  ]
+}
+```
+
+## Build Tools
+
+### Vite Configuration
+```typescript
+// vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'path';
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src')
+    }
+  },
+  build: {
+    outDir: 'dist',
+    sourcemap: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom'],
+          utils: ['@/utils'],
+          components: ['@/components']
+        }
+      }
+    }
+  },
+  server: {
+    port: 3000,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true
+      }
+    }
+  }
+});
+```
+
+### PostCSS Configuration
+```javascript
+// postcss.config.js
+module.exports = {
+  plugins: {
+    'tailwindcss/nesting': {},
+    tailwindcss: {},
+    autoprefixer: {},
+    ...(process.env.NODE_ENV === 'production' ? { cssnano: {} } : {})
+  }
+};
+```
+
+### Tailwind Configuration
+```typescript
+// tailwind.config.ts
+import type { Config } from 'tailwindcss';
+
+export default {
+  content: [
+    './src/**/*.{js,jsx,ts,tsx}',
+    './index.html'
+  ],
+  theme: {
+    extend: {
+      colors: {
+        primary: {
+          DEFAULT: '#0066cc',
+          dark: '#004c99'
+        }
+      },
+      fontFamily: {
+        sans: ['Inter var', 'sans-serif']
+      }
+    }
+  },
+  plugins: [
+    require('@tailwindcss/forms'),
+    require('@tailwindcss/typography')
+  ]
+} satisfies Config;
+```
+
+## Testing Tools
+
+### Jest Configuration
+```javascript
+// jest.config.js
+module.exports = {
+  preset: 'ts-jest',
+  testEnvironment: 'jsdom',
+  setupFilesAfterEnv: ['<rootDir>/src/test/setup.ts'],
+  moduleNameMapper: {
+    '^@/(.*)$': '<rootDir>/src/$1',
+    '\\.(css|less|scss|sass)$': 'identity-obj-proxy'
+  },
+  transform: {
+    '^.+\\.tsx?$': 'ts-jest'
+  },
+  coverageThreshold: {
+    global: {
+      branches: 80,
+      functions: 80,
+      lines: 80,
+      statements: 80
+    }
+  }
+};
+```
+
+### Cypress Configuration
+```typescript
+// cypress.config.ts
+import { defineConfig } from 'cypress';
+
+export default defineConfig({
+  e2e: {
+    baseUrl: 'http://localhost:3000',
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    video: false,
+    screenshotOnRunFailure: true,
+    defaultCommandTimeout: 10000,
+    setupNodeEvents(on, config) {
+      // implement node event listeners here
+    }
+  },
+  component: {
+    devServer: {
+      framework: 'react',
+      bundler: 'vite'
+    }
+  }
+});
+```
+
+### Testing Library Configuration
+```typescript
+// src/test/setup.ts
+import '@testing-library/jest-dom';
+import { configure } from '@testing-library/react';
+
+configure({
+  testIdAttribute: 'data-test'
+});
+```
+
+## Code Quality Tools
+
+### ESLint Configuration
+```javascript
+// .eslintrc.js
+module.exports = {
+  root: true,
+  env: {
+    browser: true,
+    es2021: true,
+    node: true
+  },
+  extends: [
+    'eslint:recommended',
+    'plugin:@typescript-eslint/recommended',
+    'plugin:react-hooks/recommended',
+    'plugin:prettier/recommended'
+  ],
+  parser: '@typescript-eslint/parser',
+  parserOptions: {
+    ecmaVersion: 2021,
+    sourceType: 'module',
+    ecmaFeatures: {
+      jsx: true
+    }
+  },
+  plugins: ['@typescript-eslint', 'react-hooks', 'prettier'],
+  rules: {
+    'no-console': process.env.NODE_ENV === 'production' ? 'error' : 'warn',
+    '@typescript-eslint/explicit-function-return-type': 'error',
+    'react-hooks/exhaustive-deps': 'warn'
+  }
+};
+```
+
+### Prettier Configuration
+```json
+// .prettierrc
+{
+  "printWidth": 80,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "es5",
+  "bracketSpacing": true,
+  "arrowParens": "avoid",
+  "proseWrap": "always"
+}
+```
+
+### Husky Configuration
+```json
+// .husky/pre-commit
+#!/bin/sh
+. "$(dirname "$0")/_/husky.sh"
+
+npm run lint-staged
+
+// package.json
+{
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md}": [
+      "prettier --write"
+    ]
+  }
+}
+```
+
+## AI Development Tools
+
+### Cursor AI Configuration
+```json
+// .cursorrc
+{
+  "aiProvider": "cursor",
+  "aiModel": "claude-3-sonnet",
+  "codeGeneration": {
+    "temperature": 0.7,
+    "maxTokens": 2000,
+    "topP": 0.95
+  },
+  "codeCompletion": {
+    "enabled": true,
+    "triggerCharacters": [".", "(", "[", "{", "<", " "],
+    "contextLines": 100
+  },
+  "inlineChat": {
+    "enabled": true,
+    "shortcut": "ctrl+shift+i"
+  }
+}
+```
+
+### GitHub Copilot Configuration
+```json
+// .vscode/settings.json
+{
+  "github.copilot.enable": {
+    "*": true,
+    "plaintext": false,
+    "markdown": false,
+    "scminput": false
+  },
+  "github.copilot.advanced": {
+    "inlineSuggestCount": 3,
+    "listCount": 10
+  }
+}
+```
+
+## Deployment Tools
+
+### Docker Configuration
+```dockerfile
+# Dockerfile
+FROM node:18-alpine AS builder
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM nginx:alpine
+COPY --from=builder /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+```
+
+### GitHub Actions Configuration
+```yaml
+# .github/workflows/ci.yml
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - name: Setup Node.js
+        uses: actions/setup-node@v2
+        with:
+          node-version: '18'
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run type-check
+      - name: Test
+        run: npm run test
+      
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - name: Build
+        run: npm run build
+      - name: Run E2E tests
+        run: npm run test:e2e
+        
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to production
+        run: npm run deploy
+```
+
+## MCP Server Settings
+
+### MCP Configuration
+```json
+// .cursorrc
+{
+  "mcp": {
+    "server": {
+      "url": "https://mcp.intakely.com/api",
+      "authentication": {
+        "type": "bearer",
+        "token": "${MCP_AUTH_TOKEN}"
+      }
+    },
+    "tools": {
+      "enabled": true,
+      "allowDynamic": true,
+      "cacheTimeout": "1h",
+      "maxConcurrentRequests": 10
+    },
+    "security": {
+      "validateServerCertificate": true,
+      "allowedDomains": ["*.intakely.com", "*.cursor.sh"],
+      "timeout": 30000
+    }
+  }
+}
+```
+
+### Tool Integration
+```typescript
+// MCP Tool Configuration
+const mcpTools = [
+  {
+    id: 'mcp-server',
+    name: 'MCP Server',
+    description: 'Connects to Model Context Protocol server for dynamic tools',
+    provider: 'mcp',
+    config: {
+      serverUrl: process.env.MCP_SERVER_URL,
+      authToken: process.env.MCP_AUTH_TOKEN,
+      timeout: 30000
+    }
+  },
+  {
+    id: 'mcp-function',
+    name: 'MCP Function Call',
+    description: 'Calls specific MCP functions with parameters',
+    provider: 'mcp',
+    advanced: true,
+    config: {
+      validateInput: true,
+      retryAttempts: 3,
+      retryDelay: 1000
+    }
+  }
+];
+```
+
+### Server Settings
+1. Connection Configuration
+   - Server URL: The endpoint for the MCP server
+   - Authentication: Bearer token or API key
+   - Timeout: Request timeout in milliseconds
+   - Retry Policy: Number of retries and delay
+
+2. Tool Management
+   - Dynamic Tool Loading: Enable/disable dynamic tool discovery
+   - Tool Caching: Cache duration for tool definitions
+   - Concurrent Requests: Maximum parallel requests
+   - Tool Validation: Input/output schema validation
+
+3. Security Settings
+   - Certificate Validation: SSL/TLS certificate verification
+   - Allowed Domains: Whitelist of permitted domains
+   - Rate Limiting: Request rate controls
+   - Error Handling: Security-related error policies
+
+### Best Practices
+1. Server Configuration
+   - Use environment variables for sensitive data
+   - Implement proper error handling
+   - Set appropriate timeouts
+   - Enable certificate validation
+
+2. Tool Integration
+   - Validate tool inputs
+   - Handle tool failures gracefully
+   - Cache tool results when appropriate
+   - Monitor tool performance
+
+3. Security
+   - Keep authentication tokens secure
+   - Validate server responses
+   - Implement rate limiting
+   - Log security events
+
+## Version History
+- v2.0.0: Added comprehensive tool configurations
+- v1.1.0: Added AI development tools
+- v1.0.0: Initial release
+
+
+
+## Version History
+- v2.0.0: Added comprehensive tool configurations
+- v1.1.0: Added AI development tools
+
+- v1.0.0: Initial release

@@ -1,0 +1,519 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Component Development Standards
+
+## Table of Contents
+1. [Component Architecture](#component-architecture)
+2. [Component Patterns](#component-patterns)
+3. [State Management](#state-management)
+4. [Component Composition](#component-composition)
+5. [Styling Standards](#styling-standards)
+6. [Performance Optimization](#performance-optimization)
+7. [Accessibility Standards](#accessibility-standards)
+
+## Component Architecture
+
+### Base Component Structure
+```typescript
+// ✅ Good: Complete component structure
+import React from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Card, Badge, Skeleton } from '@/components/ui';
+import { formatDate, logger } from '@/utils';
+import type { Contact } from '@/types';
+
+interface ContactCardProps {
+  contactId: string;
+  onUpdate: (contact: Contact) => void;
+  className?: string;
+}
+
+export const ContactCard: React.FC<ContactCardProps> = ({
+  contactId,
+  onUpdate,
+  className
+}) => {
+  // Data fetching
+  const { data: contact, isLoading, error } = useQuery(
+    ['contact', contactId],
+    () => fetchContact(contactId)
+  );
+
+  // Error handling
+  if (error) {
+    logger.error('Failed to load contact', { contactId, error });
+    return <ErrorState error={error} />;
+  }
+
+  // Loading state
+  if (isLoading) {
+    return <Skeleton className="contact-card-skeleton" />;
+  }
+
+  // Event handlers
+  const handleStatusChange = async (status: ContactStatus) => {
+    try {
+      await updateContactStatus(contactId, status);
+      onUpdate({ ...contact, status });
+    } catch (err) {
+      logger.error('Failed to update status', { contactId, status, err });
+    }
+  };
+
+  // Render
+  return (
+    <Card className={clsx('contact-card', className)}>
+      <CardHeader>
+        <h3>{contact.name}</h3>
+        <Badge variant={contact.status}>{contact.status}</Badge>
+      </CardHeader>
+      <CardContent>
+        {/* Content */}
+      </CardContent>
+      <CardFooter>
+        <StatusSelector
+          value={contact.status}
+          onChange={handleStatusChange}
+        />
+      </CardFooter>
+    </Card>
+  );
+};
+
+// ❌ Bad: Incomplete structure
+const ContactCard = (props) => {
+  const [data, setData] = useState(null);
+  
+  useEffect(() => {
+    fetch(`/api/contacts/${props.id}`).then(setData);
+  }, []);
+  
+  return <div>{/* Content */}</div>;
+};
+```
+
+### Component Organization
+```typescript
+/components
+  /contacts
+    /ContactCard
+      ├── index.tsx           # Main component
+      ├── ContactCard.tsx     # Component implementation
+      ├── ContactCard.test.tsx# Tests
+      ├── ContactCard.css     # Styles
+      ├── types.ts           # Type definitions
+      └── utils.ts           # Helper functions
+```
+
+## Component Patterns
+
+### Container Pattern
+```typescript
+// ✅ Good: Separation of concerns
+// ContactListContainer.tsx
+export const ContactListContainer: React.FC = () => {
+  const { data, isLoading } = useQuery(['contacts'], fetchContacts);
+  const queryClient = useQueryClient();
+
+  const handleUpdate = async (contact: Contact) => {
+    await updateContact(contact);
+    queryClient.invalidateQueries(['contacts']);
+  };
+
+  if (isLoading) return <Skeleton />;
+
+  return <ContactList contacts={data} onUpdate={handleUpdate} />;
+};
+
+// ContactList.tsx
+interface ContactListProps {
+  contacts: Contact[];
+  onUpdate: (contact: Contact) => void;
+}
+
+export const ContactList: React.FC<ContactListProps> = ({
+  contacts,
+  onUpdate
+}) => (
+  <div className="contact-list">
+    {contacts.map(contact => (
+      <ContactCard
+        key={contact.id}
+        contact={contact}
+        onUpdate={onUpdate}
+      />
+    ))}
+  </div>
+);
+
+// ❌ Bad: Mixed concerns
+const ContactList = () => {
+  const [contacts, setContacts] = useState([]);
+  
+  useEffect(() => {
+    fetchContacts().then(setContacts);
+  }, []);
+  
+  return <div>{/* Render contacts */}</div>;
+};
+```
+
+### Higher-Order Components
+```typescript
+// ✅ Good: Reusable HOC
+const withErrorBoundary = <P extends object>(
+  WrappedComponent: React.ComponentType<P>,
+  fallback: React.ReactNode
+) => {
+  return class WithErrorBoundary extends React.Component<P> {
+    state = { hasError: false };
+
+    static getDerivedStateFromError() {
+      return { hasError: true };
+    }
+
+    componentDidCatch(error: Error) {
+      logger.error('Component Error', error);
+    }
+
+    render() {
+      if (this.state.hasError) {
+        return fallback;
+      }
+
+      return <WrappedComponent {...this.props} />;
+    }
+  };
+};
+
+// Usage
+const SafeContactCard = withErrorBoundary(
+  ContactCard,
+  <ErrorFallback message="Failed to load contact" />
+);
+```
+
+## State Management
+
+### Local State
+```typescript
+// ✅ Good: Controlled state management
+const ContactForm: React.FC<ContactFormProps> = ({ onSubmit }) => {
+  const [form, setForm] = useState<ContactFormState>({
+    firstName: '',
+    lastName: '',
+    email: ''
+  });
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setForm(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSubmit(form);
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <Input
+        name="firstName"
+        value={form.firstName}
+        onChange={handleChange}
+      />
+      {/* Other fields */}
+    </form>
+  );
+};
+
+// ❌ Bad: Uncontrolled state
+const ContactForm = ({ onSubmit }) => {
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const form = new FormData(e.target);
+    onSubmit(Object.fromEntries(form));
+  };
+  
+  return <form>{/* Fields */}</form>;
+};
+```
+
+### Global State
+```typescript
+// ✅ Good: Organized global state
+// contactsStore.ts
+interface ContactsState {
+  filters: ContactFilters;
+  sorting: SortConfig;
+  view: 'list' | 'grid';
+}
+
+const useContactsStore = create<ContactsState>((set) => ({
+  filters: defaultFilters,
+  sorting: defaultSorting,
+  view: 'list',
+  setFilters: (filters) => set({ filters }),
+  setSorting: (sorting) => set({ sorting }),
+  setView: (view) => set({ view })
+}));
+
+// Usage
+const ContactsView: React.FC = () => {
+  const { filters, sorting, view } = useContactsStore();
+  const { data } = useQuery(
+    ['contacts', filters, sorting],
+    () => fetchContacts(filters, sorting)
+  );
+
+  return (
+    <div>
+      <ContactFilters filters={filters} />
+      <ContactList contacts={data} view={view} />
+    </div>
+  );
+};
+```
+
+## Component Composition
+
+### Compound Components
+```typescript
+// ✅ Good: Flexible composition
+const Tabs = {
+  Root: ({ children }: PropsWithChildren) => {
+    const [activeTab, setActiveTab] = useState(0);
+    return (
+      <TabsContext.Provider value={{ activeTab, setActiveTab }}>
+        <div className="tabs">{children}</div>
+      </TabsContext.Provider>
+    );
+  },
+  
+  List: ({ children }: PropsWithChildren) => (
+    <div className="tabs-list">{children}</div>
+  ),
+  
+  Tab: ({ index, children }: TabProps) => {
+    const { activeTab, setActiveTab } = useTabsContext();
+    return (
+      <button
+        className={clsx('tab', { active: activeTab === index })}
+        onClick={() => setActiveTab(index)}
+      >
+        {children}
+      </button>
+    );
+  },
+  
+  Panel: ({ index, children }: PanelProps) => {
+    const { activeTab } = useTabsContext();
+    if (activeTab !== index) return null;
+    return <div className="tab-panel">{children}</div>;
+  }
+};
+
+// Usage
+<Tabs.Root>
+  <Tabs.List>
+    <Tabs.Tab index={0}>Details</Tabs.Tab>
+    <Tabs.Tab index={1}>History</Tabs.Tab>
+  </Tabs.List>
+  <Tabs.Panel index={0}>
+    <ContactDetails />
+  </Tabs.Panel>
+  <Tabs.Panel index={1}>
+    <ContactHistory />
+  </Tabs.Panel>
+</Tabs.Root>
+```
+
+## Styling Standards
+
+### CSS Module Pattern
+```typescript
+// styles.module.css
+.container {
+  display: flex;
+  gap: var(--spacing-md);
+}
+
+.card {
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-lg);
+}
+
+// Component.tsx
+import styles from './styles.module.css';
+
+export const ContactCard = () => (
+  <div className={styles.container}>
+    <div className={styles.card}>
+      {/* Content */}
+    </div>
+  </div>
+);
+```
+
+### Theme Variables
+```css
+:root {
+  /* Colors */
+  --color-primary: #0066cc;
+  --color-surface: #ffffff;
+  --color-text: #2c3e50;
+  
+  /* Spacing */
+  --spacing-xs: 0.25rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  
+  /* Typography */
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  
+  /* Borders */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
+/* Dark theme */
+[data-theme="dark"] {
+  --color-surface: #1a1a1a;
+  --color-text: #ffffff;
+}
+```
+
+## Performance Optimization
+
+### Memoization
+```typescript
+// ✅ Good: Optimized rendering
+const ContactList: React.FC<ContactListProps> = React.memo(
+  ({ contacts, onUpdate }) => {
+    return contacts.map(contact => (
+      <MemoizedContactCard
+        key={contact.id}
+        contact={contact}
+        onUpdate={onUpdate}
+      />
+    ));
+  },
+  (prev, next) => isEqual(prev.contacts, next.contacts)
+);
+
+const ContactCard = React.memo(({ contact, onUpdate }) => {
+  const handleUpdate = useCallback(
+    (updates: Partial<Contact>) => {
+      onUpdate({ ...contact, ...updates });
+    },
+    [contact, onUpdate]
+  );
+
+  return (
+    <Card>
+      <CardContent contact={contact} onUpdate={handleUpdate} />
+    </Card>
+  );
+});
+```
+
+### Virtual Lists
+```typescript
+// ✅ Good: Virtualized rendering
+import { VirtualList } from '@/components/ui';
+
+const ContactList: React.FC<ContactListProps> = ({ contacts }) => (
+  <VirtualList
+    data={contacts}
+    height={600}
+    itemHeight={80}
+    renderItem={({ item: contact }) => (
+      <ContactCard contact={contact} />
+    )}
+  />
+);
+```
+
+## Accessibility Standards
+
+### ARIA Attributes
+```typescript
+// ✅ Good: Accessible components
+const ContactCard: React.FC<ContactCardProps> = ({ contact }) => (
+  <div
+    role="article"
+    aria-labelledby={`contact-name-${contact.id}`}
+  >
+    <h3 id={`contact-name-${contact.id}`}>
+      {contact.name}
+    </h3>
+    <div role="status" aria-live="polite">
+      Status: {contact.status}
+    </div>
+    <button
+      aria-label={`Edit ${contact.name}'s details`}
+      onClick={handleEdit}
+    >
+      Edit
+    </button>
+  </div>
+);
+```
+
+### Keyboard Navigation
+```typescript
+// ✅ Good: Keyboard support
+const ContactList: React.FC = () => {
+  const [selectedId, setSelectedId] = useState<string>();
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    switch (e.key) {
+      case 'ArrowDown':
+        // Move to next contact
+        break;
+      case 'ArrowUp':
+        // Move to previous contact
+        break;
+      case 'Enter':
+        // Open selected contact
+        break;
+    }
+  };
+
+  return (
+    <div
+      role="listbox"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      aria-activedescendant={selectedId}
+    >
+      {contacts.map(contact => (
+        <div
+          role="option"
+          aria-selected={contact.id === selectedId}
+          id={contact.id}
+        >
+          {contact.name}
+        </div>
+      ))}
+    </div>
+  );
+};
+```
+
+## Version History
+- v2.0.0: Added comprehensive examples
+- v1.1.0: Added accessibility standards
+
+- v1.0.0: Initial release

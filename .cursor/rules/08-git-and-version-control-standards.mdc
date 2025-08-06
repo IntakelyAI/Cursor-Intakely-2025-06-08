@@ -1,0 +1,398 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Git & Version Control Standards
+
+## Table of Contents
+1. [Branch Management](#branch-management)
+2. [Commit Standards](#commit-standards)
+3. [Pull Request Guidelines](#pull-request-guidelines)
+4. [Version Control Workflow](#version-control-workflow)
+5. [Release Management](#release-management)
+6. [Integration & Deployment](#integration--deployment)
+
+## Branch Management
+
+### Branch Naming Convention
+```bash
+# Feature branches
+feature/INT-123-user-authentication
+feature/INT-456-email-templates
+
+# Bug fix branches
+fix/INT-789-login-error
+fix/INT-012-data-validation
+
+# Release branches
+release/v1.2.0
+release/v1.2.1
+
+# Hotfix branches
+hotfix/v1.2.1-security-patch
+hotfix/v1.2.2-critical-fix
+```
+
+### Branch Structure
+```mermaid
+graph TD
+    main --> develop
+    develop --> feature1[feature/INT-123]
+    develop --> feature2[feature/INT-456]
+    develop --> bugfix[fix/INT-789]
+    develop --> release[release/v1.2.0]
+    main --> hotfix[hotfix/v1.2.1]
+    hotfix --> main
+    hotfix --> develop
+    release --> main
+    release --> develop
+    feature1 --> develop
+    feature2 --> develop
+    bugfix --> develop
+```
+
+### Branch Protection Rules
+```typescript
+// Branch protection configuration
+const branchProtection = {
+  main: {
+    requirePullRequest: true,
+    requiredReviews: 2,
+    requireStatusChecks: true,
+    enforceAdmins: true,
+    restrictPush: ['maintainers']
+  },
+  develop: {
+    requirePullRequest: true,
+    requiredReviews: 1,
+    requireStatusChecks: true,
+    enforceAdmins: false,
+    restrictPush: ['developers']
+  },
+  release: {
+    requirePullRequest: true,
+    requiredReviews: 2,
+    requireStatusChecks: true,
+    enforceAdmins: true,
+    restrictPush: ['release-managers']
+  }
+};
+```
+
+## Commit Standards
+
+### Commit Message Format
+```bash
+# Format
+<type>(<scope>): <subject>
+
+[optional body]
+
+[optional footer]
+
+# Examples
+feat(auth): implement multi-factor authentication
+
+- Add SMS verification
+- Add email verification
+- Add authenticator app support
+
+Closes INT-123
+
+# Types
+feat: New feature
+fix: Bug fix
+docs: Documentation changes
+style: Code style changes (formatting, etc)
+refactor: Code refactoring
+test: Test updates
+chore: Build process or auxiliary tool changes
+```
+
+### Commit Best Practices
+```typescript
+// Pre-commit hook configuration
+const preCommitConfig = {
+  hooks: {
+    'pre-commit': [
+      'lint-staged',
+      'type-check',
+      'test-affected'
+    ],
+    'commit-msg': [
+      'commitlint'
+    ]
+  }
+};
+
+// Commit lint configuration
+const commitlintConfig = {
+  extends: ['@commitlint/config-conventional'],
+  rules: {
+    'type-enum': [2, 'always', [
+      'feat',
+      'fix',
+      'docs',
+      'style',
+      'refactor',
+      'test',
+      'chore'
+    ]],
+    'scope-case': [2, 'always', 'kebab-case'],
+    'subject-case': [2, 'never', ['start-case', 'pascal-case']],
+    'subject-full-stop': [2, 'never', '.'],
+    'subject-max-length': [2, 'always', 72]
+  }
+};
+```
+
+## Pull Request Guidelines
+
+### PR Template
+```markdown
+## Description
+[Provide a brief description of the changes]
+
+## Type of Change
+- [ ] Bug fix (non-breaking change that fixes an issue)
+- [ ] New feature (non-breaking change that adds functionality)
+- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
+- [ ] This change requires a documentation update
+
+## How Has This Been Tested?
+- [ ] Unit tests
+- [ ] Integration tests
+- [ ] E2E tests
+
+## Checklist
+- [ ] My code follows the style guidelines of this project
+- [ ] I have performed a self-review of my own code
+- [ ] I have commented my code, particularly in hard-to-understand areas
+- [ ] I have made corresponding changes to the documentation
+- [ ] My changes generate no new warnings
+- [ ] I have added tests that prove my fix is effective or that my feature works
+- [ ] New and existing unit tests pass locally with my changes
+```
+
+### PR Review Process
+```typescript
+// Review checklist implementation
+class PRReview {
+  async performReview(pr: PullRequest) {
+    const checks = [
+      this.checkCodeStyle(),
+      this.checkTests(),
+      this.checkDocumentation(),
+      this.checkPerformance(),
+      this.checkSecurity()
+    ];
+
+    const results = await Promise.all(checks);
+    return this.generateReviewReport(results);
+  }
+
+  private async checkCodeStyle() {
+    return {
+      category: 'Code Style',
+      checks: [
+        'Follows project conventions',
+        'Proper naming',
+        'Code organization',
+        'No dead code'
+      ]
+    };
+  }
+
+  private async checkTests() {
+    return {
+      category: 'Testing',
+      checks: [
+        'Unit tests added/updated',
+        'Integration tests added/updated',
+        'Edge cases covered',
+        'Test coverage maintained'
+      ]
+    };
+  }
+}
+```
+
+## Version Control Workflow
+
+### Feature Development Flow
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant Git as Version Control
+    participant CI as CI/CD
+    participant Review as Code Review
+    
+    Dev->>Git: Create feature branch
+    Dev->>Git: Make commits
+    Git->>CI: Trigger checks
+    CI->>Dev: Report status
+    Dev->>Review: Create PR
+    Review->>Dev: Request changes
+    Dev->>Git: Update commits
+    Review->>Git: Approve & merge
+```
+
+### Release Process
+```typescript
+class ReleaseManager {
+  async prepareRelease(version: string) {
+    // Create release branch
+    await this.createReleaseBranch(version);
+
+    // Update version numbers
+    await this.updateVersions(version);
+
+    // Generate changelog
+    await this.generateChangelog();
+
+    // Run release tests
+    await this.runReleaseTests();
+
+    // Create release PR
+    return this.createReleasePR(version);
+  }
+
+  private async generateChangelog() {
+    const commits = await this.getCommitsSinceLastRelease();
+    return this.formatChangelog(commits);
+  }
+
+  private async runReleaseTests() {
+    await this.runTests('unit');
+    await this.runTests('integration');
+    await this.runTests('e2e');
+    await this.runTests('performance');
+  }
+}
+```
+
+## Release Management
+
+### Version Numbering
+```typescript
+// Version management
+class VersionManager {
+  // Semantic versioning
+  async bumpVersion(type: 'major' | 'minor' | 'patch') {
+    const currentVersion = await this.getCurrentVersion();
+    const [major, minor, patch] = currentVersion.split('.');
+
+    switch (type) {
+      case 'major':
+        return `${Number(major) + 1}.0.0`;
+      case 'minor':
+        return `${major}.${Number(minor) + 1}.0`;
+      case 'patch':
+        return `${major}.${minor}.${Number(patch) + 1}`;
+    }
+  }
+
+  // Version validation
+  validateVersion(version: string) {
+    const pattern = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+)?$/;
+    return pattern.test(version);
+  }
+}
+```
+
+### Release Notes
+```typescript
+class ReleaseNotes {
+  async generateReleaseNotes(version: string) {
+    const changes = await this.getChangesSinceLastRelease();
+    
+    return {
+      version,
+      date: new Date().toISOString(),
+      categories: {
+        features: changes.filter(c => c.type === 'feat'),
+        fixes: changes.filter(c => c.type === 'fix'),
+        performance: changes.filter(c => c.type === 'perf'),
+        breaking: changes.filter(c => c.breaking)
+      },
+      contributors: await this.getContributors(changes)
+    };
+  }
+
+  private formatReleaseNotes(notes: ReleaseNotes) {
+    return `
+# ${notes.version} (${notes.date})
+
+## Features
+${notes.categories.features.map(f => `- ${f.description}`).join('\n')}
+
+## Bug Fixes
+${notes.categories.fixes.map(f => `- ${f.description}`).join('\n')}
+
+## Performance Improvements
+${notes.categories.performance.map(p => `- ${p.description}`).join('\n')}
+
+## Breaking Changes
+${notes.categories.breaking.map(b => `- ${b.description}`).join('\n')}
+
+## Contributors
+${notes.contributors.map(c => `- ${c}`).join('\n')}
+    `;
+  }
+}
+```
+
+## Integration & Deployment
+
+### CI/CD Pipeline
+```yaml
+# GitHub Actions workflow
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - name: Setup Node.js
+        uses: actions/setup-node@v2
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run type-check
+      - name: Test
+        run: npm run test
+      
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - name: Build
+        run: npm run build
+      - name: Run E2E tests
+        run: npm run test:e2e
+        
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to production
+        run: npm run deploy
+```
+
+## Version History
+- v2.0.0: Added comprehensive workflow patterns
+- v1.1.0: Added release management
+
+- v1.0.0: Initial release

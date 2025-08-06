@@ -1,0 +1,628 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# API & Database Integration Standards
+
+## Table of Contents
+1. [Core Data Integrity Principles](#core-data-integrity-principles)
+2. [Database Architecture](#database-architecture)
+3. [Schema Standards](#schema-standards)
+4. [Supabase Integration](#supabase-integration)
+5. [API Service Layer](#api-service-layer)
+6. [Error Handling](#error-handling)
+7. [Security & Access Control](#security--access-control)
+8. [Testing & Validation](#testing--validation)
+9. [Performance Guidelines](#performance-guidelines)
+
+## Core Data Integrity Principles
+
+### 1. No Double Transformation Rule
+```typescript
+// ✅ Good: Consistent snake_case throughout
+interface Contact {
+  first_name: string;
+  last_name: string;
+  phone_number: string;
+}
+
+// ❌ Bad: Mixed case transformations
+interface Contact {
+  firstName: string;  // transformed to camelCase
+  last_name: string;  // kept as snake_case
+}
+```
+
+### 2. Authentic Data Only Policy
+```typescript
+// ✅ Good: Clear empty state
+const ContactList = () => {
+  if (!contacts.length) {
+    return <EmptyState message="No contacts available" />;
+  }
+};
+
+// ❌ Bad: Synthetic data
+const ContactList = () => {
+  if (!contacts.length) {
+    return <MockContacts />; // Never use mock data in production
+  }
+};
+```
+
+### 3. Truthful Action Reporting
+```typescript
+// ✅ Good: Verified operations
+const updateContact = async (data) => {
+  try {
+    const result = await supabase
+      .from('contacts')
+      .update(data)
+      .eq('id', data.id);
+      
+    if (result.error) throw result.error;
+    return { success: true, data: result.data };
+  } catch (error) {
+    return { success: false, error };
+  }
+};
+
+// ❌ Bad: Unverified operations
+const updateContact = async (data) => {
+  await supabase.from('contacts').update(data);
+  return { success: true }; // Don't assume success
+};
+```
+
+## Database Architecture
+
+### 1. AI Voice-Enabled Architecture Requirements
+```typescript
+// Required fields for all entity tables
+interface BaseEntityFields {
+  // AI Processing Fields
+  ai_review_status: 'Pending' | 'Approved' | 'Rejected';
+  ai_suggested: boolean;
+  ai_suggested_changes: Record<string, unknown>;
+  
+  // Voice Processing Fields
+  voice_note_reference: string;
+  ai_summary_from_voice: string;
+  voice_confidence_score: number;
+  voice_language_detected: string;
+  
+  // Legal Compliance Fields
+  client_confidentiality_level: 'Public' | 'Standard' | 'Confidential' | 'Attorney-Client';
+  compliance_status: 'Compliant' | 'Under Review' | 'Non-Compliant';
+  data_retention_category: 'Permanent' | 'Long-Term' | 'Standard' | 'Short-Term';
+  priority_level: number;
+  
+  // Audit Fields
+  created_by: string;
+  modified_by: string;
+  created_at: Date;
+  updated_at: Date;
+  law_firm_id: string;
+}
+```
+
+### 2. Core Table Structure
+```sql
+-- MANDATORY fields for all tables
+CREATE TABLE [table_name] (
+    -- Primary Key
+    [table_name]_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    
+    -- AI Support Fields
+    ai_suggested BOOLEAN DEFAULT FALSE,
+    ai_review_status VARCHAR(50) CHECK (ai_review_status IN ('Pending', 'Approved', 'Rejected')),
+    ai_suggested_changes JSONB,
+    
+    -- Voice Integration Fields
+    voice_note_reference UUID,
+    ai_summary_from_voice TEXT,
+    voice_processing_status VARCHAR(20) CHECK (voice_processing_status IN ('Pending', 'Processing', 'Completed', 'Failed')),
+    voice_confidence_score DECIMAL(3,2) CHECK (voice_confidence_score BETWEEN 0.00 AND 1.00),
+    voice_language_detected VARCHAR(10),
+    
+    -- Legal Practice Fields
+    law_firm_id UUID NOT NULL REFERENCES law_firms(law_firm_id) ON DELETE CASCADE,
+    priority_level INTEGER DEFAULT 3 CHECK (priority_level BETWEEN 1 AND 5),
+    client_confidentiality_level VARCHAR(20) DEFAULT 'Standard',
+    compliance_status VARCHAR(20) DEFAULT 'Compliant',
+    data_retention_category VARCHAR(30) DEFAULT 'Standard',
+    
+    -- Audit Trail
+    created_by UUID NOT NULL REFERENCES user_profiles(user_id),
+    modified_by UUID REFERENCES user_profiles(user_id),
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- MANDATORY indexes
+CREATE INDEX idx_[table]_law_firm_id ON [table](law_firm_id);
+CREATE INDEX idx_[table]_ai_suggested ON [table](ai_suggested);
+CREATE INDEX idx_[table]_priority_level ON [table](priority_level);
+CREATE INDEX idx_[table]_created_at ON [table](created_at);
+CREATE INDEX idx_[table]_voice_processing_status ON [table](voice_processing_status);
+```
+
+### 3. Client & Case Lifecycle Tables
+```typescript
+interface CrmClientEntity {
+  crm_client_entity_id: string;
+  client_type: 'individual' | 'corporate' | 'government' | 'nonprofit' | 'educational' | 'startup' | 'foreign_entity';
+  client_stage: 'lead' | 'onboarded' | 'retained' | 'past_client' | 'disengaged';
+  individual_client_id?: string;
+  corporate_client_id?: string;
+  is_active: boolean;
+  escalated: boolean;
+  escalation_reason?: string;
+  escalated_to?: string;
+  resolution_status: 'Resolved' | 'Unresolved' | 'Further Review Required';
+  // ... includes BaseEntityFields
+}
+
+interface CaseMatter {
+  case_matter_id: string;
+  matter_number: string;
+  matter_title: string;
+  matter_type: 'Litigation' | 'Transactional' | 'Advisory';
+  matter_status: 'Open' | 'Closed' | 'On Hold' | 'Settled';
+  case_priority: 'Low' | 'Medium' | 'High' | 'Critical';
+  estimated_case_value: number;
+  statute_of_limitations_date?: Date;
+  court_case_number?: string;
+  // ... includes BaseEntityFields
+}
+```
+
+## Schema Standards
+
+### 1. Naming Conventions
+```sql
+-- Table Names
+-- Use snake_case
+-- Always plural
+-- Descriptive and clear
+contacts
+contact_addresses
+law_firm_profiles
+user_preferences
+
+-- Field Names
+-- Use snake_case
+-- Singular form
+first_name
+last_name
+email_address
+phone_number
+
+-- Junction Tables
+-- Format: {table1}_{table2}
+contact_documents
+law_firm_users
+matter_contacts
+```
+
+### 2. Data Type Standards
+```sql
+-- Use appropriate data types
+id UUID
+created_at TIMESTAMPTZ
+updated_at TIMESTAMPTZ
+is_active BOOLEAN
+priority_level INTEGER
+confidence_score DECIMAL(3,2)
+metadata JSONB
+
+-- String length limits
+name VARCHAR(100)
+email VARCHAR(255)
+phone VARCHAR(20)
+description TEXT
+```
+
+### 3. Constraint Requirements
+```sql
+-- Field constraints
+ALTER TABLE [table] ADD CONSTRAINT chk_priority_level 
+    CHECK (priority_level BETWEEN 1 AND 5);
+    
+ALTER TABLE [table] ADD CONSTRAINT chk_voice_confidence 
+    CHECK (voice_confidence_score BETWEEN 0.00 AND 1.00);
+    
+ALTER TABLE [table] ADD CONSTRAINT chk_ai_review_status
+    CHECK (ai_review_status IN ('Pending', 'Approved', 'Rejected'));
+```
+
+## Supabase Integration
+
+### Connection Setup
+```typescript
+// ✅ Good: Centralized client configuration
+import { createClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  throw new Error('Missing required Supabase configuration');
+}
+
+export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseKey);
+
+// ❌ Bad: Multiple client instances
+const supabase1 = createClient(url1, key1);
+const supabase2 = createClient(url2, key2);
+```
+
+### Supabase Client Singleton Pattern
+
+**Rule:**
+Always initialize the Supabase client as a singleton in a dedicated file (e.g., `src/lib/supabaseClient.ts`). Import and use this singleton instance throughout your application. Never re-create the client in individual components, hooks, or services. This ensures efficient connection management, session persistence, and optimal use of Supabase's real-time and HTTP features.
+
+**Rationale:**
+- Prevents multiple unnecessary connections.
+- Ensures session/auth state is consistent.
+- Enables real-time subscriptions to remain active.
+- Follows best practices for SDK usage.
+
+**Example:**
+```typescript
+// src/lib/supabaseClient.ts
+import { createClient } from '@supabase/supabase-js';
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+export const supabase = createClient(supabaseUrl, supabaseKey);
+```
+**Usage:**
+```typescript
+import { supabase } from '@/lib/supabaseClient';
+// Use supabase for all queries, mutations, and subscriptions
+```
+
+## API Service Layer
+
+### Service Pattern
+```typescript
+// ✅ Good: Centralized service class
+class SupabaseService {
+  private config: SupabaseConfig;
+
+  constructor() {
+    this.config = {
+      url: process.env.SUPABASE_URL || '',
+      key: process.env.SUPABASE_ANON_KEY || ''
+    };
+
+    if (!this.config.url || !this.config.key) {
+      throw new Error('Missing Supabase configuration');
+    }
+  }
+
+  async select(table: string, query: string = '*', filters: string = ''): Promise<any[]> {
+    try {
+      const url = `${this.config.url}/rest/v1/${table}?select=${query}${filters}`;
+      const response = await fetch(url, {
+        headers: this.getHeaders()
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch from ${table}`);
+      }
+
+      return await response.json();
+    } catch (error) {
+      logger.error(`Error selecting from ${table}:`, error);
+      throw error;
+    }
+  }
+
+  // Additional methods...
+}
+
+// ❌ Bad: Direct API calls without service layer
+const fetchData = async () => {
+  const response = await fetch('/api/data');
+  return response.json();
+};
+```
+
+## Error Handling
+
+### API Error Pattern
+```typescript
+// ✅ Good: Comprehensive error handling
+interface ApiError {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+async function handleApiRequest<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof ApiError) {
+      logger.error('API Error', {
+        code: error.code,
+        message: error.message,
+        details: error.details
+      });
+      throw error;
+    }
+    
+    logger.error('Unknown Error', error);
+    throw new ApiError({
+      code: 'UNKNOWN_ERROR',
+      message: 'An unexpected error occurred'
+    });
+  }
+}
+
+// ❌ Bad: Basic error handling
+try {
+  await apiCall();
+} catch (error) {
+  console.error(error);
+}
+```
+
+### Database Error Handling
+```typescript
+// ✅ Good: Database error pattern
+async function updateContactAddress(contactId: string, addressData: any): Promise<any> {
+  try {
+    // Check if address exists
+    const existingAddress = await this.select(
+      'addresses', 
+      '*', 
+      `&contact_id=eq.${contactId}&limit=1`
+    );
+    
+    if (existingAddress?.length > 0) {
+      return this.update('addresses', {
+        ...addressData,
+        updated_at: new Date().toISOString()
+      }, `contact_id=eq.${contactId}`);
+    } else {
+      return this.createAddress({
+        ...addressData,
+        contact_id: contactId
+      });
+    }
+  } catch (error) {
+    logger.error('Failed to update contact address', {
+      contactId,
+      error
+    });
+    throw new DatabaseError('CONTACT_UPDATE_FAILED', error);
+  }
+}
+
+// ❌ Bad: No error context
+async function updateAddress(id: string, data: any) {
+  try {
+    return await db.update(data);
+  } catch (e) {
+    throw e;
+  }
+}
+```
+
+## Security & Access Control
+
+### Environment Variables
+```typescript
+// ✅ Good: Secure configuration
+const config = {
+  supabaseUrl: process.env.SUPABASE_URL,
+  supabaseKey: process.env.SUPABASE_ANON_KEY
+};
+
+if (!config.supabaseUrl || !config.supabaseKey) {
+  throw new Error('Missing required environment variables');
+}
+
+// ❌ Bad: Hardcoded credentials
+const supabaseKey = 'your-key-here';
+```
+
+### Row Level Security (RLS)
+```sql
+-- ✅ Good: RLS policies
+ALTER TABLE contacts ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own contacts"
+  ON contacts
+  FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Law firm users can view firm contacts"
+  ON contacts
+  FOR SELECT
+  USING (
+    auth.uid() IN (
+      SELECT user_id 
+      FROM law_firm_users 
+      WHERE law_firm_id = contacts.law_firm_id
+    )
+  );
+
+-- ❌ Bad: No RLS
+ALTER TABLE contacts DISABLE ROW LEVEL SECURITY;
+```
+
+## Testing & Validation
+
+### Connection Testing
+```typescript
+// ✅ Good: Comprehensive connection testing
+async function testSupabaseConnection() {
+  try {
+    // Test 1: Basic Connection
+    const { data: test1, error: error1 } = await supabase
+      .from('contact_basic_info')
+      .select('count(*)')
+      .single();
+    
+    if (error1) throw error1;
+    console.log('✅ Connection Test Passed:', test1);
+
+    // Test 2: Table Access
+    const { data: test2, error: error2 } = await supabase
+      .from('contact_basic_info')
+      .select('contact_id, first_name, last_name')
+      .limit(1);
+
+    if (error2) throw error2;
+    console.log('✅ Table Access Test Passed:', test2);
+
+    // Test 3: Related Tables
+    const { data: test3, error: error3 } = await supabase
+      .from('contact_basic_info')
+      .select(`
+        *,
+        addresses (*),
+        contact_communication_preferences (*)
+      `)
+      .limit(1);
+
+    if (error3) throw error3;
+    console.log('✅ Related Tables Test Passed:', test3);
+
+  } catch (error) {
+    console.error('Connection Test Failed:', error);
+    throw error;
+  }
+}
+
+// ❌ Bad: Basic connection test
+async function testConnection() {
+  const { data } = await supabase.from('table').select('*');
+  return data;
+}
+```
+
+### Health Check Endpoint
+```typescript
+// ✅ Good: Comprehensive health check
+router.get("/api/database-status", async (req, res) => {
+  try {
+    console.log("Checking database connection...");
+    
+    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+      return res.status(500).json({ 
+        status: "error", 
+        message: "Database configuration missing" 
+      });
+    }
+    
+    const response = await fetch(
+      `${process.env.SUPABASE_URL}/rest/v1/contact_basic_info?select=count&limit=1`,
+      {
+        headers: {
+          'apikey': process.env.SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${process.env.SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+    
+    if (response.ok) {
+      res.json({ 
+        status: "connected", 
+        message: "Database connection is healthy",
+        timestamp: new Date().toISOString()
+      });
+    } else {
+      throw new Error("Database connection failed");
+    }
+  } catch (error) {
+    console.error("Database health check error:", error);
+    res.status(500).json({ 
+      status: "error", 
+      message: "Database health check failed" 
+    });
+  }
+});
+
+// ❌ Bad: Simple ping endpoint
+router.get("/ping", (req, res) => {
+  res.send("pong");
+});
+```
+
+## Performance Guidelines
+
+### Query Optimization
+```typescript
+// ✅ Good: Optimized queries
+const getContactDetails = async (contactId: string) => {
+  const { data, error } = await supabase
+    .from('contacts')
+    .select(`
+      id,
+      first_name,
+      last_name,
+      email,
+      addresses (id, street, city, state),
+      notes (id, content)
+    `)
+    .eq('id', contactId)
+    .single();
+};
+
+// ❌ Bad: Multiple queries
+const getContactDetails = async (contactId: string) => {
+  const contact = await supabase
+    .from('contacts')
+    .select('*')
+    .eq('id', contactId)
+    .single();
+    
+  const addresses = await supabase
+    .from('addresses')
+    .select('*')
+    .eq('contact_id', contactId);
+    
+  const notes = await supabase
+    .from('notes')
+    .select('*')
+    .eq('contact_id', contactId);
+};
+```
+
+### Caching Strategy
+```typescript
+// ✅ Good: Implement caching
+const useContactData = (contactId: string) => {
+  const { data, error } = useQuery(
+    ['contact', contactId],
+    () => fetchContactDetails(contactId),
+    {
+      staleTime: 5 * 60 * 1000, // 5 minutes
+      cacheTime: 30 * 60 * 1000 // 30 minutes
+    }
+  );
+};
+
+// ❌ Bad: No caching
+const useContactData = (contactId: string) => {
+  const [data, setData] = useState(null);
+  
+  useEffect(() => {
+    fetchContactDetails(contactId).then(setData);
+  }, [contactId]);
+};
+```
+
+## Version History
+- v2.0.0: Added comprehensive examples and data integrity principles
+- v1.1.0: Added performance guidelines
+- v1.0.0: Initial release 

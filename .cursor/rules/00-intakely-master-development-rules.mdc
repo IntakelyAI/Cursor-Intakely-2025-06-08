@@ -1,0 +1,220 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Intakely Master Development Rules
+
+These rules ensure consistency, reliability, and maintainability when developing code for the Intakely platform, especially the AI Agentic Legal CRM.
+
+## Structure
+
+The rules are organized into the following sections:
+
+0. [Problem Simplification & Solution Development](mdc:rules/sections/00-problem-simplification-rule.md)
+   - Problem-Solving Workflow
+   - Simple vs. Complex Solutions
+   - Database Operations Rule
+   - Implementation Guidelines
+
+1. [Critical Component and File Management](mdc:rules/sections/01-critical-rules.md)
+   - Component Search & Reuse
+   - File Structure Preservation
+   - Asset Management
+
+2. [Core Development Standards](mdc:rules/sections/02-core-standards.md)
+   - Naming Conventions
+   - Project Structure
+   - Code Formatting
+
+3. [Component Development](mdc:rules/sections/03-component-development.md)
+   - Real-World Examples
+   - Modification Guidelines
+   - Visual Standards
+   - Implementation Patterns
+
+4. [API & Database Integration](mdc:rules/sections/04-api-database.md)
+   - Supabase Integration
+   - Error Handling
+   - Schema Management
+
+5. [Testing & Quality Assurance](mdc:rules/sections/05-testing.md)
+   - Architecture
+   - Testing Types
+   - Schema Validation
+   - Performance Testing
+   - Error Handling Testing
+
+6. [Security & Access Control](mdc:rules/sections/06-security.md)
+   - Access Management
+   - Security Practices
+   - Authentication
+   - Authorization
+
+7. [Debugging & Logging](mdc:rules/sections/07-debugging.md)
+   - Logging Standards
+   - Debugging Process
+   - Error Tracking
+
+8. [Git & Version Control](mdc:rules/sections/08-git.md)
+   - Branch Naming
+   - Commit Messages
+   - PR Guidelines
+
+9. [AI & Voice Integration](mdc:rules/sections/09-ai-voice.md)
+   - AI Workflow
+   - Voice Integration
+   - Agent Collaboration
+
+10. [Documentation Standards](mdc:rules/sections/10-documentation.md)
+    - Component Documentation
+    - API Documentation
+    - Change Documentation
+
+11. [Tools & Configuration](mdc:rules/sections/11-tools.md)
+    - Development Environment
+    - Build Tools
+    - Testing Tools
+    - AI Development Tools
+    - MCP Server Settings
+
+12. [Database Seeding & Troubleshooting](mdc:rules/sections/12-creating-seeding-and-troubleshooting-database.md)
+    - Seeding Standards
+    - Troubleshooting Procedures
+    - CLI Tools
+    - Best Practices
+
+## Usage
+
+Each section contains:
+- Detailed guidelines
+- Code examples
+- Best practices
+- Common pitfalls
+- Implementation patterns
+
+---
+
+## Problem Simplification & Solution Development Rule
+
+### Overview
+**ALWAYS simplify problems before attempting complex solutions.** This rule prevents wasted time on overcomplicated approaches when simple, direct solutions exist.
+
+### Core Principle
+**"The simplest solution that works is the best solution."**
+
+### Problem-Solving Workflow
+
+#### Step 1: Assess Complexity
+Before starting any task, ask:
+1. **What is the simplest way to achieve this?**
+2. **What tools do we already have available?**
+3. **Can this be solved with existing code/scripts?**
+4. **Is there a direct approach that bypasses complex infrastructure?**
+
+#### Step 2: Try Simple Solutions First
+**Priority Order:**
+1. **Existing tools** (like our working Node.js Supabase client)
+2. **Simple scripts** (create a .cjs file with direct implementation)
+3. **Direct API calls** (using known working configurations)
+4. **Complex solutions** (only if simple approaches fail)
+
+#### Step 3: Document Working Solutions
+When a simple solution works:
+1. **Document it immediately** in the rules
+2. **Create reusable tools** (like our db-cli.cjs)
+3. **Add to troubleshooting guides**
+4. **Make it the standard approach**
+
+### Examples of Overcomplicated vs. Simple Solutions
+
+#### ❌ Overcomplicated Approach (What We Did)
+```
+Problem: Need database access
+Solution Attempts:
+1. Install Supabase CLI (failed)
+2. Configure pgAdmin with complex settings (failed)
+3. Try multiple connection strings (failed)
+4. DNS troubleshooting (failed)
+5. IPv6/IPv4 issues (failed)
+Time Wasted: Days
+```
+
+#### ✅ Simple Solution (What We Should Have Done)
+```
+Problem: Need database access
+Solution:
+1. We already have working Node.js Supabase client
+2. Create simple CLI tool using existing client
+3. Test CRUD operations
+4. Document solution
+Time: 30 minutes
+```
+
+### Database Operations Rule
+**ALWAYS use our working Node.js Supabase client first:**
+- `node db-cli.cjs test` - Test connection
+- `node db-cli.cjs read <table>` - Read data
+- `node db-cli.cjs create <table> '{"data":"value"}'` - Create records
+- Create custom scripts for complex operations
+
+### General Simplification Guidelines
+
+#### 1. Tool Selection
+- **Use what works** over what's "proper"
+- **Existing tools** over new installations
+- **Simple scripts** over complex configurations
+- **Direct approaches** over infrastructure-heavy solutions
+
+#### 2. Problem Decomposition
+- Break complex problems into simple steps
+- Solve each step with the simplest approach
+- Combine simple solutions rather than building complex ones
+
+#### 3. Documentation Priority
+- Document working solutions immediately
+- Create reusable tools for common tasks
+- Update rules with proven approaches
+- Share knowledge to prevent repeated mistakes
+
+#### 4. Failure Prevention
+- **Never spend more than 1 hour** on a complex solution without trying simple alternatives
+- **Always ask:** "Is there a simpler way?"
+- **Document failures** to prevent repeated attempts
+- **Create working examples** before attempting complex implementations
+
+### Implementation Checklist
+
+#### Before Starting Any Task
+- [ ] What's the simplest way to achieve this?
+- [ ] What tools do we already have?
+- [ ] Can this be solved with existing code?
+- [ ] Is there a direct approach?
+
+#### When Creating Solutions
+- [ ] Start with the simplest possible approach
+- [ ] Test with minimal implementation
+- [ ] Document working solution immediately
+- [ ] Create reusable tools
+- [ ] Update rules and documentation
+
+#### When Facing Problems
+- [ ] Try simple solutions first
+- [ ] Use existing working tools
+- [ ] Create direct scripts if needed
+- [ ] Document the approach
+- [ ] Share knowledge with team
+
+### Success Metrics
+- **Reduced time to solution** (hours vs. days)
+- **Increased success rate** (simple solutions work more often)
+- **Better documentation** (working examples vs. complex theories)
+- **Reusable tools** (solutions that can be used repeatedly)
+
+---
+
+## Version History
+- v4.0.0: Added Problem Simplification & Solution Development Rule
+- v3.0.0: Complete reorganization with all 11 sections
+- v2.0.0: Added AI and voice integration standards
+- v1.0.0: Initial release

@@ -1,0 +1,357 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Documentation Standards
+
+## Table of Contents
+1. [Component Documentation](#component-documentation)
+2. [API Documentation](#api-documentation)
+3. [Change Documentation](#change-documentation)
+4. [Code Examples](#code-examples)
+5. [Documentation Organization](#documentation-organization)
+6. [Versioning & Updates](#versioning--updates)
+
+## Component Documentation
+
+### Component Documentation Template
+```typescript
+/**
+ * @component ContactCard
+ * @description Displays contact information with interactive elements
+ *
+ * @example
+ * ```tsx
+ * <ContactCard
+ *   contact={contactData}
+ *   onUpdate={handleUpdate}
+ *   className="custom-card"
+ * />
+ * ```
+ *
+ * @props {Contact} contact - Contact information object
+ * @props {(contact: Contact) => void} onUpdate - Callback when contact is updated
+ * @props {string} [className] - Optional CSS class name
+ *
+ * @accessibility
+ * - Supports keyboard navigation
+ * - ARIA labels for interactive elements
+ * - Color contrast meets WCAG standards
+ *
+ * @performance
+ * - Memoized for re-render optimization
+ * - Lazy loads images
+ * - Debounced update handler
+ *
+ * @security
+ * - XSS prevention on text display
+ * - Input sanitization
+ * - Role-based access control
+ */
+```
+
+### Implementation Example
+```typescript
+// ContactCard.tsx
+import React from 'react';
+import { Card, Avatar } from '@/components/ui';
+import type { Contact } from '@/types';
+
+interface ContactCardProps {
+  /** Contact information object */
+  contact: Contact;
+  /** Callback when contact is updated */
+  onUpdate: (contact: Contact) => void;
+  /** Optional CSS class name */
+  className?: string;
+}
+
+/**
+ * Displays contact information with interactive elements
+ */
+export const ContactCard: React.FC<ContactCardProps> = ({
+  contact,
+  onUpdate,
+  className
+}) => {
+  // Implementation...
+};
+
+// Add prop types documentation
+ContactCard.propTypes = {
+  contact: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    name: PropTypes.string.isRequired,
+    // ...other props
+  }).isRequired,
+  onUpdate: PropTypes.func.isRequired,
+  className: PropTypes.string
+};
+```
+
+## API Documentation
+
+### API Endpoint Documentation
+```typescript
+/**
+ * @api {post} /api/v2/contacts Create Contact
+ * @apiName CreateContact
+ * @apiGroup Contacts
+ * @apiVersion 2.0.0
+ *
+ * @apiDescription Creates a new contact in the system
+ *
+ * @apiParam {Object} contact Contact information
+ * @apiParam {String} contact.firstName First name
+ * @apiParam {String} contact.lastName Last name
+ * @apiParam {String} contact.email Email address
+ * @apiParam {String} [contact.phone] Phone number
+ * @apiParam {String} [contact.type] Contact type
+ *
+ * @apiSuccess {String} id Newly created contact ID
+ * @apiSuccess {Object} contact Created contact object
+ *
+ * @apiError {Object} error Error information
+ * @apiError {String} error.code Error code
+ * @apiError {String} error.message Error message
+ *
+ * @apiExample {curl} Example usage:
+ * curl -X POST /api/v2/contacts \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"firstName":"John","lastName":"Doe","email":"john@example.com"}'
+ *
+ * @apiSuccessExample {json} Success Response:
+ * HTTP/1.1 201 Created
+ * {
+ *   "id": "123e4567-e89b-12d3-a456-426614174000",
+ *   "contact": {
+ *     "firstName": "John",
+ *     "lastName": "Doe",
+ *     "email": "john@example.com"
+ *   }
+ * }
+ */
+```
+
+### Service Documentation
+```typescript
+/**
+ * @service ContactService
+ * @description Manages contact-related operations
+ *
+ * @method createContact
+ * @description Creates a new contact
+ * @param {CreateContactDto} data Contact creation data
+ * @returns {Promise<Contact>} Created contact
+ * @throws {ValidationError} If data is invalid
+ * @throws {DuplicateError} If contact already exists
+ *
+ * @method updateContact
+ * @description Updates an existing contact
+ * @param {string} id Contact ID
+ * @param {UpdateContactDto} data Update data
+ * @returns {Promise<Contact>} Updated contact
+ * @throws {NotFoundError} If contact not found
+ *
+ * @example
+ * ```typescript
+ * const contactService = new ContactService();
+ * const contact = await contactService.createContact({
+ *   firstName: 'John',
+ *   lastName: 'Doe',
+ *   email: 'john@example.com'
+ * });
+ * ```
+ */
+```
+
+## Change Documentation
+
+### Git Commit Messages
+```bash
+# Format
+<type>(<scope>): <subject>
+
+[optional body]
+
+[optional footer]
+
+# Examples
+feat(contacts): implement contact merge functionality
+
+- Add duplicate detection
+- Add merge strategy selection
+- Add conflict resolution
+- Add merge history tracking
+
+Closes #123
+
+# Types
+feat: New feature
+fix: Bug fix
+docs: Documentation changes
+style: Code style changes (formatting, etc)
+refactor: Code refactoring
+test: Test updates
+chore: Build process or auxiliary tool changes
+```
+
+### Pull Request Template
+```markdown
+## Description
+[Provide a brief description of the changes]
+
+## Type of Change
+- [ ] Bug fix (non-breaking change that fixes an issue)
+- [ ] New feature (non-breaking change that adds functionality)
+- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
+- [ ] This change requires a documentation update
+
+## How Has This Been Tested?
+- [ ] Unit tests
+- [ ] Integration tests
+- [ ] E2E tests
+
+## Documentation Updates
+- [ ] API documentation
+- [ ] Component documentation
+- [ ] README updates
+- [ ] Example updates
+- [ ] Type definitions
+
+## Security Considerations
+- [ ] Security impact assessed
+- [ ] No sensitive information exposed
+- [ ] Access control implemented
+- [ ] Input validation added
+
+## Performance Impact
+- [ ] Performance impact assessed
+- [ ] No significant performance degradation
+- [ ] Optimizations implemented where needed
+```
+
+## Code Examples
+
+### Example Format
+```typescript
+// 1. Import statements
+import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+
+// 2. Type definitions
+interface ExampleProps {
+  id: string;
+  onUpdate: (data: any) => void;
+}
+
+// 3. Component/Function implementation
+export const Example: React.FC<ExampleProps> = ({ id, onUpdate }) => {
+  // Implementation...
+};
+
+// 4. Usage example
+const MyComponent = () => {
+  return (
+    <Example
+      id="123"
+      onUpdate={data => console.log(data)}
+    />
+  );
+};
+```
+
+### Example Categories
+1. Basic Usage
+2. Advanced Features
+3. Error Handling
+4. Edge Cases
+5. Performance Optimization
+6. Security Considerations
+
+## Documentation Organization
+
+### Directory Structure
+```
+/docs
+├── standards/                 # Development standards
+│   ├── ARCHITECTURAL_RULES.md
+│   ├── DATA_INTEGRITY_RULES.md
+│   ├── DESIGN_SYSTEM.md
+│   └── DEVELOPMENT_STANDARDS_GUIDE.md
+├── database/                 # Database documentation
+│   └── SCHEMA_REFERENCE.md
+├── api/                     # API documentation
+│   └── API_REFERENCE.md
+├── components/              # Component documentation
+│   └── COMPONENT_GUIDE.md
+└── history/                # Project history
+    └── CHANGELOG.md
+```
+
+### Documentation Types
+1. Development Standards
+   - Architectural rules
+   - Data integrity rules
+   - Design system
+   - Development standards
+
+2. Technical Reference
+   - API documentation
+   - Database schema
+   - Component library
+   - Type definitions
+
+3. Guides & Tutorials
+   - Getting started
+   - Best practices
+   - Common patterns
+   - Troubleshooting
+
+4. Project Management
+   - Project overview
+   - Roadmap
+   - Release notes
+   - Change history
+
+## Versioning & Updates
+
+### Version Control
+```typescript
+/**
+ * @version 2.0.0
+ * @since 1.0.0
+ * @deprecated Use NewComponent instead
+ *
+ * @changelog
+ * - 2.0.0: Added support for multiple themes
+ * - 1.1.0: Added accessibility features
+ * - 1.0.0: Initial release
+ */
+```
+
+### Update Process
+1. Documentation Review
+   - Accuracy check
+   - Completeness verification
+   - Example validation
+   - Link verification
+
+2. Version Update
+   - Update version numbers
+   - Update changelogs
+   - Update dependencies
+   - Update examples
+
+3. Documentation Deployment
+   - Generate documentation
+   - Update documentation site
+   - Verify all links
+   - Test interactive examples
+
+## Version History
+- v2.0.0: Added comprehensive documentation patterns
+- v1.1.0: Added organization standards
+
+- v1.0.0: Initial release

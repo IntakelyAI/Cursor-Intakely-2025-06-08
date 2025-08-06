@@ -1,0 +1,402 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Security & Access Control Standards
+
+## Table of Contents
+1. [Authentication Architecture](#authentication-architecture)
+2. [Authorization Framework](#authorization-framework)
+3. [Data Protection](#data-protection)
+4. [Audit & Monitoring](#audit--monitoring)
+5. [Compliance & Legal Requirements](#compliance--legal-requirements)
+6. [Security Testing & Validation](#security-testing--validation)
+
+## Authentication Architecture
+
+### Multi-Factor Authentication (MFA)
+```typescript
+// Required MFA Configuration
+const mfaConfig = {
+  requiredMethods: ['APP', 'SMS', 'EMAIL'],
+  backupCodes: true,
+  gracePeriod: '7d',
+  rememberDevice: '30d'
+};
+
+// MFA Implementation
+class MFAManager {
+  async generateChallenge(userId: string) {
+    const challenge = await this.createChallenge(userId);
+    await this.sendChallengeToUser(userId, challenge);
+    return challenge.id;
+  }
+
+  async verifyChallenge(challengeId: string, code: string) {
+    const challenge = await this.getChallenge(challengeId);
+    if (!challenge || challenge.isExpired()) {
+      throw new SecurityError('INVALID_OR_EXPIRED_CHALLENGE');
+    }
+    return this.validateCode(challenge, code);
+  }
+}
+```
+
+### JWT Token Management
+```typescript
+// Token Configuration
+const tokenConfig = {
+  access: {
+    duration: '1h',
+    algorithm: 'RS256',
+    audience: 'api.intakely.com'
+  },
+  refresh: {
+    duration: '7d',
+    rotateOnUse: true,
+    singleUse: true
+  }
+};
+
+// Token Manager Implementation
+class TokenManager {
+  async generateTokens(userId: string, scope: string[]) {
+    const accessToken = await this.signToken({
+      userId,
+      scope,
+      type: 'access'
+    }, tokenConfig.access);
+
+    const refreshToken = await this.signToken({
+      userId,
+      type: 'refresh'
+    }, tokenConfig.refresh);
+
+    return { accessToken, refreshToken };
+  }
+
+  async validateToken(token: string) {
+    try {
+      const decoded = await this.verifyToken(token);
+      await this.checkRevocationStatus(token);
+      return decoded;
+    } catch (error) {
+      throw new SecurityError('INVALID_TOKEN');
+    }
+  }
+}
+```
+
+## Authorization Framework
+
+### Role-Based Access Control (RBAC)
+```typescript
+// Role Definitions
+const roles = {
+  ADMIN: {
+    permissions: ['ALL'],
+    scope: 'GLOBAL'
+  },
+  ATTORNEY: {
+    permissions: [
+      'READ_CLIENT_DATA',
+      'WRITE_CLIENT_DATA',
+      'ACCESS_LEGAL_DOCS',
+      'MANAGE_CASES'
+    ],
+    scope: 'FIRM'
+  },
+  PARALEGAL: {
+    permissions: [
+      'READ_CLIENT_DATA',
+      'WRITE_CLIENT_DATA',
+      'ACCESS_LEGAL_DOCS'
+    ],
+    scope: 'ASSIGNED'
+  }
+};
+
+// RBAC Implementation
+class RBACManager {
+  async checkPermission(userId: string, action: string, resource: string) {
+    const userRole = await this.getUserRole(userId);
+    const permissions = roles[userRole].permissions;
+    
+    if (permissions.includes('ALL')) return true;
+    if (permissions.includes(action)) {
+      return this.checkResourceScope(userId, resource, roles[userRole].scope);
+    }
+    return false;
+  }
+
+  private async checkResourceScope(userId: string, resource: string, scope: string) {
+    switch (scope) {
+      case 'GLOBAL':
+        return true;
+      case 'FIRM':
+        return this.isInSameFirm(userId, resource);
+      case 'ASSIGNED':
+        return this.isAssignedToResource(userId, resource);
+      default:
+        return false;
+    }
+  }
+}
+```
+
+## Data Protection
+
+### Encryption Standards
+```typescript
+// Encryption Configuration
+const encryptionConfig = {
+  algorithm: 'AES-256-GCM',
+  keyRotation: '90d',
+  keyStorage: 'VAULT',
+  backupEnabled: true
+};
+
+// Data Protection Implementation
+class DataProtection {
+  async encryptSensitiveData(data: any, context: EncryptionContext) {
+    const key = await this.getEncryptionKey(context);
+    const encrypted = await this.encrypt(data, key);
+    
+    return {
+      data: encrypted,
+      metadata: {
+        algorithm: encryptionConfig.algorithm,
+        keyId: key.id,
+        timestamp: new Date()
+      }
+    };
+  }
+
+  async decryptSensitiveData(encryptedData: any, context: EncryptionContext) {
+    const key = await this.getEncryptionKey(context);
+    return this.decrypt(encryptedData, key);
+  }
+}
+```
+
+### Data Masking
+```typescript
+// Masking Rules
+const maskingRules = {
+  SSN: {
+    pattern: 'XXX-XX-####',
+    roles: ['ADMIN', 'ATTORNEY']
+  },
+  CREDIT_CARD: {
+    pattern: 'XXXX-XXXX-XXXX-####',
+    roles: ['ADMIN']
+  },
+  EMAIL: {
+    pattern: '####@domain.com',
+    roles: ['ADMIN', 'ATTORNEY', 'PARALEGAL']
+  }
+};
+
+// Masking Implementation
+class DataMasking {
+  async maskSensitiveData(data: any, userRole: string) {
+    const masked = { ...data };
+    
+    Object.entries(maskingRules).forEach(([field, rule]) => {
+      if (data[field] && !rule.roles.includes(userRole)) {
+        masked[field] = this.applyMaskingPattern(data[field], rule.pattern);
+      }
+    });
+    
+    return masked;
+  }
+}
+```
+
+## Audit & Monitoring
+
+### Security Logging
+```typescript
+// Audit Configuration
+const auditConfig = {
+  storage: 'SECURE_DB',
+  retention: '7y',
+  realTimeAlerts: true,
+  compressionEnabled: true
+};
+
+// Audit Implementation
+class SecurityAudit {
+  async logSecurityEvent(event: SecurityEvent) {
+    const enrichedEvent = await this.enrichEventData(event);
+    await this.storeEvent(enrichedEvent);
+    
+    if (this.shouldTriggerAlert(enrichedEvent)) {
+      await this.sendAlert(enrichedEvent);
+    }
+  }
+
+  private shouldTriggerAlert(event: SecurityEvent) {
+    return event.severity >= SecuritySeverity.HIGH ||
+           event.type === 'UNAUTHORIZED_ACCESS' ||
+           event.failureCount >= 3;
+  }
+}
+```
+
+### Activity Monitoring
+```typescript
+// Monitoring Rules
+const monitoringRules = {
+  LOGIN_ATTEMPTS: {
+    threshold: 5,
+    window: '15m',
+    action: 'LOCK_ACCOUNT'
+  },
+  API_REQUESTS: {
+    threshold: 1000,
+    window: '1h',
+    action: 'RATE_LIMIT'
+  },
+  DATA_ACCESS: {
+    threshold: 100,
+    window: '1m',
+    action: 'ALERT'
+  }
+};
+
+// Monitoring Implementation
+class SecurityMonitor {
+  async trackActivity(activity: SecurityActivity) {
+    const rule = monitoringRules[activity.type];
+    if (!rule) return;
+
+    const count = await this.getActivityCount(
+      activity.type,
+      activity.userId,
+      rule.window
+    );
+
+    if (count >= rule.threshold) {
+      await this.executeAction(rule.action, activity);
+    }
+  }
+}
+```
+
+## Compliance & Legal Requirements
+
+### Data Privacy Compliance
+```typescript
+// Privacy Requirements
+const privacyRequirements = {
+  GDPR: {
+    dataRetention: '7y',
+    userConsent: true,
+    dataPortability: true,
+    rightToErasure: true
+  },
+  CCPA: {
+    optOut: true,
+    dataDisclosure: true,
+    minorConsent: true
+  },
+  HIPAA: {
+    encryption: true,
+    audit: true,
+    backups: true
+  }
+};
+
+// Compliance Implementation
+class ComplianceManager {
+  async validateDataHandling(operation: DataOperation) {
+    const requirements = this.getRequirements(operation);
+    await this.checkCompliance(operation, requirements);
+    await this.logComplianceCheck(operation);
+  }
+
+  async handleDeletionRequest(userId: string) {
+    await this.validateDeletionRights(userId);
+    await this.executeDataDeletion(userId);
+    await this.provideDeletionCertificate(userId);
+  }
+}
+```
+
+### Legal Requirements
+```typescript
+// Legal Standards
+const legalStandards = {
+  CLIENT_CONFIDENTIALITY: {
+    encryption: true,
+    access: 'STRICT',
+    audit: true
+  },
+  DOCUMENT_RETENTION: {
+    duration: '7y',
+    backups: true,
+    encryption: true
+  },
+  CONFLICT_CHECK: {
+    frequency: 'REAL_TIME',
+    scope: 'FIRM_WIDE'
+  }
+};
+
+// Legal Compliance Implementation
+class LegalCompliance {
+  async validateClientConfidentiality(access: AccessRequest) {
+    const standard = legalStandards.CLIENT_CONFIDENTIALITY;
+    await this.checkEncryption(access.data);
+    await this.validateAccess(access, standard.access);
+    await this.logAccess(access);
+  }
+}
+```
+
+## Security Testing & Validation
+
+### Penetration Testing
+```typescript
+// Security Test Configuration
+const securityTests = {
+  PENETRATION: {
+    frequency: 'QUARTERLY',
+    scope: ['API', 'WEB', 'MOBILE'],
+    provider: 'CERTIFIED_VENDOR'
+  },
+  VULNERABILITY_SCAN: {
+    frequency: 'WEEKLY',
+    scope: ['INFRASTRUCTURE', 'APPLICATIONS'],
+    automated: true
+  },
+  CODE_REVIEW: {
+    frequency: 'CONTINUOUS',
+    tools: ['SAST', 'DAST', 'SCA'],
+    automated: true
+  }
+};
+
+// Security Testing Implementation
+class SecurityTesting {
+  async schedulePenTest() {
+    const test = await this.createPenTestRequest();
+    await this.notifyStakeholders(test);
+    return this.trackTestProgress(test);
+  }
+
+  async runSecurityScan() {
+    const scan = await this.initiateScan();
+    const results = await this.analyzeScanResults(scan);
+    await this.reportVulnerabilities(results);
+  }
+}
+```
+
+## Version History
+- v2.0.0: Added comprehensive security patterns
+- v1.1.0: Added compliance requirements
+
+- v1.0.0: Initial release

@@ -1,0 +1,457 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Testing & Quality Assurance Standards
+
+## Table of Contents
+1. [Test Architecture](#test-architecture)
+2. [Testing Types](#testing-types)
+3. [Schema Validation](#schema-validation)
+4. [Performance Testing](#performance-testing)
+5. [Error Handling Testing](#error-handling-testing)
+6. [Test Organization](#test-organization)
+7. [CI/CD Integration](#cicd-integration)
+8. [Tools & Resources](#tools--resources)
+
+## Test Architecture
+
+### Database Testing
+- Use TestContainers for isolated database testing
+- Configure proper cleanup procedures
+- Maintain test data separation
+- Example:
+```typescript
+describe('Database Tests', () => {
+  let container;
+  
+  beforeAll(async () => {
+    container = await new PostgreSQLContainer()
+      .withDatabase('test_db')
+      .withUsername('test_user')
+      .withPassword('test_pass')
+      .start();
+      
+    await setupTestSchema(container.getConnectionUri());
+  });
+
+  afterAll(async () => {
+    await container.stop();
+  });
+});
+```
+
+### Service Testing
+- Implement MockServer for external services
+- Configure proper timeouts
+- Handle async operations correctly
+- Example:
+```typescript
+describe('External API Tests', () => {
+  let mockServer;
+
+  beforeEach(() => {
+    mockServer = setupMockServer([
+      rest.get('/api/data', (req, res, ctx) => {
+        return res(ctx.json({ data: 'test' }));
+      }),
+    ]);
+  });
+
+  afterEach(() => mockServer.close());
+});
+```
+
+## Testing Types
+
+### Unit Tests (Jest/Vitest)
+- Test individual components and functions
+- Cover edge cases and error conditions
+- Validate type safety
+- Example:
+```typescript
+describe('Contact Validation', () => {
+  describe('validateEmail', () => {
+    it('accepts valid email formats', () => {
+      expect(validateEmail('test@example.com')).toBe(true);
+      expect(validateEmail('user.name+tag@domain.co.uk')).toBe(true);
+    });
+
+    it('rejects invalid email formats', () => {
+      expect(validateEmail('invalid')).toBe(false);
+      expect(validateEmail('missing@domain')).toBe(false);
+    });
+
+    it('handles edge cases', () => {
+      expect(validateEmail('')).toBe(false);
+      expect(validateEmail(null)).toBe(false);
+      expect(validateEmail(undefined)).toBe(false);
+    });
+  });
+
+  describe('validatePhoneNumber', () => {
+    // ... more test cases
+  });
+});
+```
+
+### Integration Tests
+- Test service communication
+- Verify database operations
+- Validate API integrations
+- Example:
+```typescript
+describe('Contact Service Integration', () => {
+  it('creates contact with related entities', async () => {
+    const contact = await contactService.create({
+      firstName: 'John',
+      lastName: 'Doe',
+      email: 'john@example.com',
+      company: {
+        name: 'Acme Inc',
+        type: 'client'
+      },
+      tags: ['vip', 'new-client']
+    });
+
+    // Verify contact creation
+    expect(contact.id).toBeDefined();
+    
+    // Verify company relation
+    const company = await companyService.findById(contact.companyId);
+    expect(company.name).toBe('Acme Inc');
+    
+    // Verify tags
+    const tags = await tagService.findByContactId(contact.id);
+    expect(tags).toHaveLength(2);
+  });
+});
+```
+
+### E2E Tests (Cypress)
+- Use Page Object pattern
+- Test complete user workflows
+- Validate UI interactions
+- Example:
+```typescript
+// Page Object
+class ContactsPage {
+  visit() {
+    cy.visit('/contacts');
+  }
+
+  createContact(data) {
+    cy.get('[data-test="add-contact"]').click();
+    cy.get('[data-test="first-name"]').type(data.firstName);
+    cy.get('[data-test="last-name"]').type(data.lastName);
+    cy.get('[data-test="email"]').type(data.email);
+    cy.get('[data-test="save"]').click();
+  }
+
+  searchContact(term) {
+    cy.get('[data-test="search-input"]').type(term);
+  }
+}
+
+// Tests
+describe('Contact Management', () => {
+  const contactsPage = new ContactsPage();
+
+  beforeEach(() => {
+    cy.login();
+    contactsPage.visit();
+  });
+
+  it('creates and finds new contact', () => {
+    const contact = {
+      firstName: 'John',
+      lastName: 'Doe',
+      email: 'john@example.com'
+    };
+
+    contactsPage.createContact(contact);
+    contactsPage.searchContact(contact.email);
+
+    cy.get('[data-test="contact-list"]')
+      .should('contain', contact.firstName)
+      .and('contain', contact.lastName);
+  });
+
+  it('handles validation errors', () => {
+    contactsPage.createContact({
+      firstName: '',
+      lastName: '',
+      email: 'invalid'
+    });
+
+    cy.get('[data-test="error-first-name"]')
+      .should('contain', 'First name is required');
+    cy.get('[data-test="error-email"]')
+      .should('contain', 'Invalid email format');
+  });
+});
+```
+
+## Schema Validation
+
+### Database Schema Testing
+- Validate table structures
+- Test constraints and relations
+- Check data types
+- Example:
+```typescript
+describe('Contact Schema', () => {
+  it('validates required fields', async () => {
+    const schema = await db.getTableSchema('contacts');
+    
+    expect(schema).toHaveColumn({
+      name: 'id',
+      type: 'UUID',
+      nullable: false,
+      primaryKey: true
+    });
+
+    expect(schema).toHaveColumn({
+      name: 'email',
+      type: 'VARCHAR',
+      nullable: false,
+      unique: true
+    });
+  });
+
+  it('validates foreign key constraints', async () => {
+    const schema = await db.getTableSchema('contact_companies');
+    
+    expect(schema).toHaveForeignKey({
+      columns: ['contact_id'],
+      referenceTable: 'contacts',
+      referenceColumns: ['id'],
+      onDelete: 'CASCADE'
+    });
+  });
+});
+```
+
+## Performance Testing
+
+### Load Time Testing
+```typescript
+describe('Contact List Performance', () => {
+  it('loads initial page within SLA', async () => {
+    const start = performance.now();
+    await request.get('/api/contacts?limit=50');
+    const duration = performance.now() - start;
+    
+    expect(duration).toBeLessThan(200); // 200ms SLA
+  });
+
+  it('handles large datasets efficiently', async () => {
+    // Create 1000 test contacts
+    await generateTestContacts(1000);
+    
+    const start = performance.now();
+    const response = await request.get('/api/contacts?limit=100');
+    const duration = performance.now() - start;
+    
+    expect(duration).toBeLessThan(500); // 500ms SLA
+    expect(response.body.data).toHaveLength(100);
+    expect(response.body.total).toBe(1000);
+  });
+});
+```
+
+### Concurrent Operations
+```typescript
+describe('Concurrent Updates', () => {
+  it('handles multiple simultaneous updates', async () => {
+    const updates = Array(10).fill(null).map((_, i) => 
+      request.put(`/api/contacts/${testContact.id}`)
+        .send({ status: `status${i}` })
+    );
+    
+    const results = await Promise.all(updates);
+    
+    // Verify all updates succeeded
+    results.forEach(result => {
+      expect(result.status).toBe(200);
+    });
+    
+    // Verify final state
+    const contact = await request.get(`/api/contacts/${testContact.id}`);
+    expect(contact.body.version).toBe(10);
+  });
+});
+```
+
+## Error Handling Testing
+
+### Data Validation
+```typescript
+describe('Contact Validation', () => {
+  it('handles missing required fields', async () => {
+    const response = await request
+      .post('/api/contacts')
+      .send({});
+      
+    expect(response.status).toBe(400);
+    expect(response.body.errors).toContainEqual({
+      field: 'email',
+      message: 'Email is required'
+    });
+  });
+
+  it('handles invalid data types', async () => {
+    const response = await request
+      .post('/api/contacts')
+      .send({
+        email: 123,
+        phone: 'not-a-phone'
+      });
+      
+    expect(response.status).toBe(400);
+    expect(response.body.errors).toHaveLength(2);
+  });
+});
+```
+
+### Recovery Paths
+```typescript
+describe('Error Recovery', () => {
+  it('handles database connection errors', async () => {
+    // Simulate DB connection failure
+    await db.disconnect();
+    
+    const response = await request
+      .get('/api/contacts');
+      
+    expect(response.status).toBe(503);
+    expect(response.body.message).toBe('Service temporarily unavailable');
+  });
+
+  it('recovers from temporary failures', async () => {
+    // Simulate temporary failure then recovery
+    let attempts = 0;
+    jest.spyOn(db, 'query').mockImplementation(() => {
+      attempts++;
+      if (attempts === 1) throw new Error('Temporary failure');
+      return Promise.resolve({ rows: [] });
+    });
+
+    const response = await request
+      .get('/api/contacts');
+      
+    expect(response.status).toBe(200);
+    expect(attempts).toBe(2);
+  });
+});
+```
+
+## Test Organization
+
+### Feature Grouping
+- Group related tests together
+- Use descriptive test names
+- Maintain test independence
+- Example directory structure:
+```
+tests/
+  ├── unit/
+  │   ├── contacts/
+  │   │   ├── validation.test.ts
+  │   │   └── formatting.test.ts
+  │   └── companies/
+  ├── integration/
+  │   ├── contact-service.test.ts
+  │   └── company-service.test.ts
+  └── e2e/
+      ├── contact-management.test.ts
+      └── company-management.test.ts
+```
+
+## CI/CD Integration
+
+### Test Automation
+```yaml
+name: Test Suite
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v2
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v2
+        with:
+          node-version: '16'
+          
+      - name: Install dependencies
+        run: npm ci
+        
+      - name: Run unit tests
+        run: npm run test:unit
+        
+      - name: Run integration tests
+        run: npm run test:integration
+        
+      - name: Run E2E tests
+        run: npm run test:e2e
+        
+      - name: Upload coverage
+        uses: codecov/codecov-action@v2
+```
+
+## Tools & Resources
+
+### Testing Framework Setup
+```typescript
+// jest.config.js
+module.exports = {
+  preset: 'ts-jest',
+  testEnvironment: 'node',
+  setupFilesAfterEnv: ['<rootDir>/test/setup.ts'],
+  coverageThreshold: {
+    global: {
+      branches: 80,
+      functions: 80,
+      lines: 80,
+      statements: 80
+    }
+  }
+};
+
+// cypress.config.ts
+import { defineConfig } from 'cypress';
+
+export default defineConfig({
+  e2e: {
+    baseUrl: 'http://localhost:3000',
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    video: false
+  }
+});
+```
+
+### Visual Testing Setup
+```typescript
+// percy.config.js
+module.exports = {
+  version: 2,
+  snapshot: {
+    widths: [375, 768, 1280],
+    minHeight: 1024,
+    percyCSS: ''
+  }
+};
+```
+
+## Version History
+- v2.0.0: Added comprehensive examples
+- v1.1.0: Added CI/CD integration
+
+- v1.0.0: Initial release

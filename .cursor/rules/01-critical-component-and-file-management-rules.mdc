@@ -1,0 +1,356 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Critical Component and File Management Rules
+
+## Table of Contents
+1. [Component Search & Reuse](#component-search--reuse)
+2. [Component Analysis](#component-analysis)
+3. [File Structure Management](#file-structure-management)
+4. [Asset Management](#asset-management)
+5. [Quality Control](#quality-control)
+
+## Component Search & Reuse
+
+### Search Process (MANDATORY)
+Before creating any new component, you MUST follow this search process:
+
+```typescript
+// Step 1: Semantic Search
+// Search for functionality across all components
+codebase_search("email highlights component with tabs")
+
+// Step 2: File Search
+// Search for specific component names
+file_search("EmailHighlights")
+
+// Step 3: Directory Check
+// Check all possible component locations
+list_dir("components/dashboard")
+list_dir("components/shared")
+list_dir("modules/*/components")
+
+// Step 4: Read and Understand
+read_file("components/dashboard/EmailHighlights.tsx")
+```
+
+### Search Examples
+
+#### ✅ Good Search Pattern
+```typescript
+// 1. Search broadly first
+"card component with status indicator"
+
+// 2. Then search specifically
+"StatusCard" or "CardWithStatus"
+
+// 3. Check common locations
+/components/shared/cards/
+/components/ui/
+/modules/*/components/cards/
+```
+
+#### ❌ Bad Search Pattern
+```typescript
+// Don't search too specifically
+"exact card with blue border and status"
+
+// Don't search too broadly
+"card"
+
+// Don't skip directories
+// Missing potential components in other modules
+```
+
+## Component Analysis
+
+### Real-World Examples
+
+#### 1. StatCard.tsx
+```typescript
+interface StatCardProps {
+  title: string;
+  value: number | string;
+  change?: {
+    value: number;
+    type: 'increase' | 'decrease';
+  };
+  icon?: React.ReactNode;
+  theme?: 'default' | 'success' | 'warning';
+}
+
+const StatCard: React.FC<StatCardProps> = ({
+  title,
+  value,
+  change,
+  icon,
+  theme = 'default'
+}) => {
+  return (
+    <Card className={`stat-card theme-${theme}`}>
+      <div className="stat-card-header">
+        {icon && <div className="stat-card-icon">{icon}</div>}
+        <h3>{title}</h3>
+      </div>
+      <div className="stat-card-content">
+        <div className="stat-card-value">{value}</div>
+        {change && (
+          <div className={`stat-card-change ${change.type}`}>
+            {change.value}%
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+};
+```
+
+Key Features:
+- Standard card wrapper
+- Consistent icon placement
+- Theme support
+- Change indicator
+- Typescript types
+
+#### 2. TaskList.tsx
+```typescript
+interface Task {
+  id: string;
+  title: string;
+  status: 'pending' | 'completed';
+  priority: 'low' | 'medium' | 'high';
+  dueDate?: Date;
+}
+
+interface TaskListProps {
+  tasks: Task[];
+  onTaskUpdate: (task: Task) => void;
+  onTaskDelete: (taskId: string) => void;
+  sortBy?: 'dueDate' | 'priority';
+  filterStatus?: Task['status'];
+}
+
+const TaskList: React.FC<TaskListProps> = ({
+  tasks,
+  onTaskUpdate,
+  onTaskDelete,
+  sortBy = 'dueDate',
+  filterStatus
+}) => {
+  // Standard sorting helper
+  const sortTasks = (tasks: Task[]) => {
+    return [...tasks].sort((a, b) => {
+      if (sortBy === 'dueDate') {
+        return (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0);
+      }
+      return priorityWeight[a.priority] - priorityWeight[b.priority];
+    });
+  };
+
+  // Standard filtering helper
+  const filterTasks = (tasks: Task[]) => {
+    if (!filterStatus) return tasks;
+    return tasks.filter(task => task.status === filterStatus);
+  };
+
+  const displayTasks = sortTasks(filterTasks(tasks));
+
+  return (
+    <div className="task-list">
+      {displayTasks.map(task => (
+        <TaskItem
+          key={task.id}
+          task={task}
+          onUpdate={onTaskUpdate}
+          onDelete={onTaskDelete}
+        />
+      ))}
+    </div>
+  );
+};
+```
+
+Key Features:
+- Type definitions
+- Standard helpers
+- Consistent props
+- Reusable components
+
+#### 3. UpcomingCalls.tsx
+```typescript
+interface Call {
+  id: string;
+  title: string;
+  startTime: Date;
+  duration: number;
+  participants: string[];
+  status: 'scheduled' | 'in-progress' | 'completed';
+}
+
+interface UpcomingCallsProps {
+  calls: Call[];
+  onJoinCall: (callId: string) => void;
+  onReschedule: (callId: string) => void;
+  timeZone?: string;
+}
+
+const UpcomingCalls: React.FC<UpcomingCallsProps> = ({
+  calls,
+  onJoinCall,
+  onReschedule,
+  timeZone = 'UTC'
+}) => {
+  return (
+    <Card className="upcoming-calls">
+      <CardHeader>
+        <h2>Upcoming Calls</h2>
+        <Badge>{calls.length}</Badge>
+      </CardHeader>
+      <CardContent>
+        {calls.map(call => (
+          <CallItem
+            key={call.id}
+            call={call}
+            timeZone={timeZone}
+            onJoin={() => onJoinCall(call.id)}
+            onReschedule={() => onReschedule(call.id)}
+          />
+        ))}
+      </CardContent>
+    </Card>
+  );
+};
+```
+
+Key Features:
+- Blue theme styling
+- Standard structure
+- Type consistency
+- Reusable components
+
+## File Structure Management
+
+### Directory Structure Rules
+```
+/components/
+  ├── shared/          # Shared components
+  │   ├── ui/          # Basic UI components
+  │   └── forms/       # Form components
+  ├── features/        # Feature-specific components
+  │   ├── contacts/
+  │   └── calendar/
+  └── layouts/         # Layout components
+      ├── headers/
+      └── sidebars/
+```
+
+### File Naming Conventions
+```typescript
+// Components
+ComponentName.tsx
+ComponentName.styles.ts
+ComponentName.test.tsx
+ComponentName.types.ts
+
+// Utilities
+utilityName.ts
+utilityName.test.ts
+
+// Constants
+CONSTANTS.ts
+```
+
+### Path Preservation Rules
+1. Never move files without team consensus
+2. Maintain existing import paths
+3. Update all references when moving
+4. Document path changes
+
+## Asset Management
+
+### Asset Organization
+```
+/assets/
+  ├── images/
+  │   ├── logos/
+  │   └── icons/
+  ├── fonts/
+  └── styles/
+      ├── themes/
+      └── variables/
+```
+
+### Asset Usage Rules
+1. Use existing assets when available
+2. Follow naming conventions:
+   ```
+   feature-name-purpose.extension
+   contact-list-icon.svg
+   dashboard-header-bg.png
+   ```
+3. Optimize assets before commit:
+   ```bash
+   # Images
+   npm run optimize-images
+
+   # SVGs
+   npm run optimize-svgs
+   ```
+
+### Asset Import Standards
+```typescript
+// ✅ Good: Use asset imports
+import { Logo } from '@/assets/icons';
+
+// ❌ Bad: Hardcode paths
+const logo = '/assets/icons/logo.svg';
+```
+
+## Quality Control
+
+### Component Modification Checklist
+- [ ] Search for existing component
+- [ ] Document why modification needed
+- [ ] Update types and props
+- [ ] Update tests
+- [ ] Update documentation
+- [ ] Review accessibility
+- [ ] Test responsive behavior
+
+### File Change Checklist
+- [ ] Verify import paths
+- [ ] Update dependent files
+- [ ] Run type checks
+- [ ] Run linter
+- [ ] Run tests
+- [ ] Update documentation
+
+### Review Guidelines
+```typescript
+// Before modification
+interface ButtonProps {
+  label: string;
+  onClick: () => void;
+}
+
+// ✅ Good: Backward compatible change
+interface ButtonProps {
+  label: string;
+  onClick: () => void;
+  variant?: 'primary' | 'secondary'; // Optional new prop
+}
+
+// ❌ Bad: Breaking change
+interface ButtonProps {
+  text: string; // Changed from label
+  onPress: () => void; // Changed from onClick
+}
+```
+
+## Version History
+- v2.0.0: Added comprehensive examples
+- v1.1.0: Added file management rules
+
+- v1.0.0: Initial release 

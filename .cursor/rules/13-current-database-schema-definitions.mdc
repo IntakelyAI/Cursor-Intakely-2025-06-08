@@ -1,11 +1,24 @@
 ---
-description: 
+description: Current Database Schema Definitions for Intakely AI Legal CRM
 globs: 
 alwaysApply: true
 ---
 
-## 13-Current-Database-Schema-Definitions (Last updated: 2024-06-24)
-### Total Tables : 66 (contact, lead, intake, calendar, law_firm, practice_areas, ai_agent,)
+# 13-Current-Database-Schema-Definitions
+## Intakely AI Legal CRM Database Schema (Last Updated: August 6, 2025)
+
+### Database Overview
+- **Total Tables:** 66+ tables across 8 modules
+- **Database:** PostgreSQL with Supabase
+- **Architecture:** Multi-tenant with AI-enabled features
+- **Primary Language:** PostgreSQL
+
+### Core Architecture Features
+- **Multi-tenant isolation** with `law_firm_id` on all tables
+- **AI-enabled standardization** fields on all tables
+- **Voice integration** for AI-powered workflows
+- **Comprehensive audit trails** for compliance
+- **Legal practice management** with confidentiality levels
 
 | table_name                              |
 | --------------------------------------- |

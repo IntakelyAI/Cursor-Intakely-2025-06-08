@@ -24,7 +24,7 @@
 - **Lead-to-Client Flow**: ✅ Complete business process implemented
 
 ### Project Vision
-Intakely transforms legal practice management through AI-driven automation, reducing administrative overhead and enhancing client experience for small to medium-sized law firms.
+Intakely transforms legal practice management through Voice Enabled AI-driven automation, reducing administrative overhead and enhancing client experience for small to medium-sized law firms.
 
 ### Target Market
 - **Solopreneur Legal Firms**: 1-5 employees
